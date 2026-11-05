@@ -48,6 +48,7 @@ El orquestador es una política en lenguaje natural (`~/.claude/orchestrator/pol
 | [decisions/0015-descomponer-y-paralelizar-por-olas.md](decisions/0015-descomponer-y-paralelizar-por-olas.md) | Partir la petición en subtareas con dependencias y lanzar las independientes en olas paralelas | Veas trabajo en serie que podía ir a la vez |
 | [decisions/0016-haiku-para-busqueda-y-mecanica.md](decisions/0016-haiku-para-busqueda-y-mecanica.md) | Coste como motivo para delegar: búsqueda amplia y trabajo mecánico a haiku (`Explore`, `rapido`) | Veas que haiku no trabaja |
 | [decisions/0017-salida-para-modelos.md](decisions/0017-salida-para-modelos.md) | Todo lo escrito es para otro modelo salvo README, chat y lo que el usuario pida legible; `formato de salida: humano` por proyecto | Un worker escriba prosa que nadie lee, o necesites docs legibles |
+| [decisions/0018-calidad-del-implementador.md](decisions/0018-calidad-del-implementador.md) | Reglas de calidad del `implementador` y aviso de complejidad evitable del `verificador`, con la auditoría de diffs que las justifica | Quieras revisar qué se exige al código que escribe un worker |
 | [audit-pending.md](audit-pending.md) | Comprobaciones en ejecución: cerradas por el E2E y pendientes (`[VERIFICAR]`) | Hagas la auditoría |
 | [avances.md](avances.md) | Registro de lo hecho desde 0.1.0: fases, PR, verificación, instalación y pendientes | Quieras saber en qué punto está el proyecto |
 
