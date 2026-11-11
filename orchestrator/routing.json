@@ -30,9 +30,9 @@
     {
       "tipos": ["mecanica"],
       "etiqueta": "mecanica (incluye ejecutar tests/build y acciones de §6 puras)",
-      "en_linea": "≤{mecanica_max_archivos} archivo, ≤{mecanica_max_lineas} líneas y salida corta",
+      "en_linea": "≤{mecanica_max_archivos} archivo, ≤{mecanica_max_lineas} líneas y salida corta (tests/build: salida recortada solo si `trim-test-output` está activado)",
       "si_no": "`rapido` (haiku)",
-      "clasificador": "mecanica → en_linea si ≤{mecanica_max_archivos} archivo, ≤{mecanica_max_lineas} líneas y salida corta; si no rapido"
+      "clasificador": "mecanica → en_linea si ≤{mecanica_max_archivos} archivo, ≤{mecanica_max_lineas} líneas y salida corta (tests/build: salida recortada solo si `trim-test-output` está activado); si no rapido"
     },
     {
       "tipos": ["arquitectura", "bug_dificil"],
