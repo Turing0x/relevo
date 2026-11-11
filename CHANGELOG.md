@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Table B thresholds (`orchestrator/routing.json`, regenerated in the policy and `clasificador`): `busqueda` stays inline only with ≤2 known files and ~5k tokens (was ≤3 and ~10k), and goes to `Explore` after >3 sequential searches (was >5); `mecanica` stays inline with output ≤80 lines (was "short"). See ADR 0014.
-- `arquitecto` `maxTurns` 45 → 35, and its prompt asks for an early plan skeleton in `.claude/work/plan-<task>.md`.
+- `arquitecto` `maxTurns` 45 → 35, and its prompt asks for an early plan skeleton in `.claude/work/<task>/plan.md`.
 - Experiment: the level 1 `verificador` in `normal` mode runs with `model: "sonnet"` and escalates to opus (`Nivel: 2 (escalado)`, no cycle used); level 2, recheck and everything §5.2 sends to level 2 stay on opus, and `verificador_modelo: opus` in a project's `orchestrator.md` turns it off. It has a revert criterion at 30 days. See ADR 0014.
 - Policy §9: after a closed, unrelated task the router suggests `/rename` and `/clear` instead of `/compact`.
 - `maxTurns`: `arquitecto` 30 → 45 and `verificador` 25 → 35 (agents, ADR 0002 and agent cards).

@@ -12,7 +12,7 @@
     },
     "plan": {
       "type": "string",
-      "pattern": "\\.claude/work/plan-.+\\.md$"
+      "pattern": "\\.claude/work/[^/]+/plan\\.md$"
     },
     "conclusion": {
       "type": "string"

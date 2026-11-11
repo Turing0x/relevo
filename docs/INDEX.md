@@ -47,6 +47,8 @@ El orquestador es una política en lenguaje natural (`~/.claude/orchestrator/pol
 | [decisions/0014-coste-por-rol-y-contexto.md](decisions/0014-coste-por-rol-y-contexto.md) | Umbrales en línea más bajos, experimento del `verificador` nivel 1 en sonnet con criterio de reversión, `arquitecto` `maxTurns` 35, compact instructions, cierre de tarea y coste en `/orch-stats` | Quieras revisar o revertir una medida de coste |
 | [decisions/0015-recorte-de-salida-de-tests.md](decisions/0015-recorte-de-salida-de-tests.md) | Hook `trim-test-output`: por qué un wrapper y no `\| tail`, regex, exclusiones y `[VERIFICAR]` de permisos | Una salida de tests llegue recortada o completa sin esperarlo |
 | [audit-pending.md](audit-pending.md) | Comprobaciones en ejecución: cerradas por el E2E y pendientes (`[VERIFICAR]`) | Hagas la auditoría |
+| [audits/2026-11-11-auditoria.md](audits/2026-11-11-auditoria.md) | Auditoría completa del orquestador: hallazgos, métricas y pruebas de la sesión del 2026-11-11 | Quieras saber qué falla y por qué |
+| [audits/2026-11-11-plan-de-mejora.md](audits/2026-11-11-plan-de-mejora.md) | Plan de mejora por etapas derivado de la auditoría | Quieras saber qué se corrige y en qué orden |
 | [avances.md](avances.md) | Registro de lo hecho desde 0.1.0: fases, PR, verificación, instalación y pendientes | Quieras saber en qué punto está el proyecto |
 
 ## Orden de lectura recomendado

@@ -11,7 +11,7 @@ Multi-model orchestrator for Claude Code: routes each task to haiku, sonnet or o
 
 ## What it is
 
-relevo is a set of files for [Claude Code](https://code.claude.com/docs/en/overview): one policy written in natural language, six subagents ("workers"), four hooks, a permissions template and three slash commands. The main Claude Code session reads the policy on every start and acts as a **router**: for each request it decides whether to do the work itself or hand it to a worker running on a cheaper or stronger model.
+relevo is a set of files for [Claude Code](https://code.claude.com/docs/en/overview): one policy written in natural language, six subagents ("workers"), five hooks (four registered, one opt-in), a permissions template and three slash commands. The main Claude Code session reads the policy on every start and acts as a **router**: for each request it decides whether to do the work itself or hand it to a worker running on a cheaper or stronger model.
 
 Compared with using a single agent for everything, it gives you three things (source: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), "Propósito"):
 
@@ -166,6 +166,7 @@ To keep an existing status line (for example caveman's), wrap it: `python3 ~/.cl
 Please read this before relying on it.
 
 - **It is not a program.** The routing, budget and verification rules are natural-language text that the model interprets. The model can ignore or misapply them. Only the permissions and the hooks are enforced by Claude Code. The architecture doc labels each invariant as "enforced" or "policy only" ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#invariantes)).
+- **Compliance depends on the router's model.** In the audit of 2026-11-11, with opus as the router the flow was followed almost entirely; with sonnet, classification and verification were skipped, and a task declared high risk was closed without a verifier. Prefer opus as the main session if you rely on the verification gates. See [`docs/audits/2026-11-11-auditoria.md`](docs/audits/2026-11-11-auditoria.md) (in Spanish).
 - **`guard-secrets` is defense in depth, not a sandbox.** It asks for confirmation when a call explicitly names `.env`, private keys or credentials. Per its own header, it does not detect: a recursive grep over a directory without naming the secret, implicit loading (dotenv, `printenv` after `source`), obfuscation, or the `Glob` tool. It also has false positives (secret names used as a search pattern), and it fails open on an internal error.
 - **`block-force-push` has known gaps.** It does not catch a variable holding `git` (`G=git; $G push -f`), a git alias, or `eval "git push -f"` with the argument in quotes. It also fails open on an internal error. Fixing these would be a separate hook change. See [`SECURITY.md`](SECURITY.md#ai-orchestrator-specific-risks).
 - **`Explore` and `verificador` have `Bash`.** "Never edit files" is enforced only by their prompts, not by tool restrictions.

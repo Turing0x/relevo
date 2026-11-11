@@ -16,7 +16,7 @@ Su naturaleza: **no es un programa.** Es texto en lenguaje natural que el modelo
 
 La política ordena trabajar en línea, sin worker, cuando delegar no aporta ninguno de los tres motivos anteriores (`~/.claude/orchestrator/policy.md:7`):
 
-- Búsquedas de ≤3 archivos conocidos.
+- Búsquedas de ≤2 archivos conocidos.
 - Tareas mecánicas de ≤2 archivos con salida corta.
 - Implementaciones de ≤2 archivos, complejidad ≤2 y riesgo no alto.
 
@@ -32,14 +32,14 @@ Detalle en [routing.md](routing.md). Motivo registrado: "un worker arranca en fr
 | Permisos | `~/.claude/settings.json` `permissions.ask`/`deny` | Sí |
 | Hook `block-force-push` | `~/.claude/hooks/block-force-push` (PreToolUse Bash) | Sí: bloquea (exit 2) |
 | Hook `guard-secrets` | `~/.claude/hooks/guard-secrets` (PreToolUse Bash, Grep, Read) | Sí: pide confirmación (`ask`) |
-| Hook `orch-telemetry` | `~/.claude/hooks/orch-telemetry` (SubagentStop, async) | Sí: escribe el log cuando el worker termina con un reporte (no en `maxTurns`, error de API ni en `claude -p`; ver [failure-modes.md](failure-modes.md)) |
+| Hook `orch-telemetry` | `~/.claude/hooks/orch-telemetry` (SubagentStop, async) | Sí: escribe el log cuando el worker termina con un reporte (no en `maxTurns` ni en error de API; en `claude -p` depende de la versión de Claude Code; ver [failure-modes.md](failure-modes.md)) |
 | Hook `orch-resume` | `~/.claude/hooks/orch-resume` (SessionStart `compact` y `resume`, timeout 5 s) | Sí: imprime el logbook activo y la salida llega al contexto del router (E2E `tests/e2e/`, Claude Code 2.1.312) |
 | Hook `trim-test-output` | `~/.claude/hooks/trim-test-output` (PreToolUse Bash, timeout 5 s), **opcional**: no se registra por defecto | Parcial: cambia el comando (`updatedInput`) y nunca decide permisos; con él activo, el comando reescrito pide aprobación (E2E; ver [ADR 0015](decisions/0015-recorte-de-salida-de-tests.md)) |
 | Logbook de tarea | `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`) | No (lo escribe y lee el router) |
 | Fuente de la tabla B | `orchestrator/routing.json` del repo → `scripts/render_routing.py` reescribe las dos copias; ambos se instalan en `~/.claude/orchestrator/` para `routing:sync` | No en ejecución; CI (`make docs-check`) y `/orch-doctor` |
 | Log de telemetría | `~/.claude/orchestrator/log.jsonl` | — |
 | Resumen de telemetría | `~/.claude/orchestrator/stats.py`, comando `/orch-stats` (`~/.claude/commands/orch-stats.md`) | — |
-| Diagnóstico | `~/.claude/orchestrator/doctor.py`, comando `/orch-doctor` (`~/.claude/commands/orch-doctor.md`): nueve comprobaciones de solo lectura con id, `pass`/`warn`/`fail` y remedio que nunca se aplica solo | No (a demanda) |
+| Diagnóstico | `~/.claude/orchestrator/doctor.py`, comando `/orch-doctor` (`~/.claude/commands/orch-doctor.md`): diez comprobaciones de solo lectura con id, `pass`/`warn`/`fail` y remedio que nunca se aplica solo | No (a demanda) |
 | Activación por proyecto | comando `/orchestrator-init` (`~/.claude/commands/orchestrator-init.md`), plantilla `~/.claude/orchestrator/project-template.md` | — |
 | Config de proyecto | `<repo>/.claude/orchestrator.md` | No |
 | Límite de anidamiento | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` (`~/.claude/settings.json:3`) | Sí |
@@ -100,7 +100,7 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 | `clasificador` nunca ejecuta comandos ni edita. | Claude Code (`tools: Read, Grep, Glob`) | `~/.claude/agents/clasificador.md:7` |
 | Nunca se ejecuta un force push ni un borrado remoto de rama vía Bash. | Claude Code: `permissions.deny` + hook `block-force-push` (exit 2) | `~/.claude/settings.json:7-10`, `~/.claude/hooks/block-force-push:40-43` |
 | Siempre se pide confirmación humana antes de una referencia explícita a `.env`, claves o credenciales en Bash, Grep o Read. | Claude Code: hook `guard-secrets` + `Read(**/.env*)`/`Edit(**/.env*)` en `ask` | `~/.claude/hooks/guard-secrets`, `~/.claude/settings.json:51`, `:55` |
-| Se registra una línea de telemetría cuando un worker con nombre y transcript termina con un reporte. No hay línea si se detiene por `maxTurns` o por un error de API (no se dispara `SubagentStop`), ni en `claude -p`, que sale antes de que corra el hook `async` (E2E con Claude Code 2.1.312). | Claude Code: hook `SubagentStop` | `~/.claude/settings.json:81-91`, `~/.claude/hooks/orch-telemetry:86-87` |
+| Se registra una línea de telemetría cuando un worker con nombre y transcript termina con un reporte. No hay línea si se detiene por `maxTurns` o por un error de API (no se dispara `SubagentStop`), y en `claude -p` depende de la versión: con 2.1.312 salía antes de que corriera el hook `async` (E2E), con 2.1.322 sí deja línea (auditoría del 2026-11-11). | Claude Code: hook `SubagentStop` | `~/.claude/settings.json:81-91`, `~/.claude/hooks/orch-telemetry:86-87` |
 | `Explore`, `verificador` nunca editan archivos. | Solo prompt: ambos tienen `Bash`, que puede escribir | `~/.claude/agents/Explore.md:7`, `:10`; `~/.claude/agents/verificador.md:7`, `:12` |
 | Nunca se lanza `verificador` sobre un gate determinista en rojo. | Solo política | `~/.claude/orchestrator/policy.md:47` |
 | El `verificador` nunca recibe el razonamiento del implementador. | Solo política | `~/.claude/orchestrator/policy.md:53` |
