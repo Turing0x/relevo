@@ -12,7 +12,7 @@ La lección es la misma que con gentle-ai, llevada más lejos: todo lo mecánico
 
 ## Lo que no se toca
 
-Son los mismos diez puntos de [Gentle AI vs relevo: qué aprender](Gentle%20AI%20vs%20relevo%20qu%C3%A9%20aprender.md#lo-que-no-se-toca), con dos matices posteriores:
+Son los mismos diez puntos de la comparación interna con Gentle AI (retirada del repo en la etapa 0), con dos matices posteriores:
 
 - Desde el [ADR 0012](decisions/0012-verificacion-por-niveles.md), el `verificador` va por niveles (0, 1 o 2) y todo worker tiene effort `medium` como máximo.
 - El presupuesto ([ADR 0007](decisions/0007-presupuesto.md)) sigue en 1 llamada a `arquitecto` y 2 ciclos por tarea. Ninguna idea de este documento lo sube.

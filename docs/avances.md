@@ -4,7 +4,7 @@ Registro de lo hecho tras la primera release. Recoge qué se cambió, por qué, 
 
 ## Resumen
 
-- Se adoptaron las 14 ideas de [Gentle AI vs relevo: qué aprender](Gentle%20AI%20vs%20relevo%20qu%C3%A9%20aprender.md). Ninguna relaja la política; todas añaden reglas o herramientas.
+- Se adoptaron las 14 ideas de una comparativa interna con gentle-ai (no versionada). Ninguna relaja la política; todas añaden reglas o herramientas.
 - El plan preveía tres releases (0.2.0, 0.3.0 y 0.4.0). Al final las tres fases salieron juntas en **0.2.0**.
 - Después de la release se llevaron al repo dos cambios que solo existían en la instalación global: el §9 "Relevo de sesión" y el modo multi-repo de `/orchestrator-init`. Están en `[Unreleased]` del [CHANGELOG](../CHANGELOG.md).
 - La instalación de `~/.claude` se reinstaló desde el repo. Ahora la gestiona el instalador y `/orch-doctor` da 9 pass, 0 warn, 0 fail.
@@ -35,7 +35,7 @@ Objetivo: que el riesgo se compruebe también después del cambio, que la segund
 | Idea | Qué se hizo | Dónde |
 |---|---|---|
 | 2. Línea de riesgo | Lista de alto riesgo numerada (§6bis), con la misma numeración en `clasificador`. Elementos 1-5 → riesgo alto; 6 ("ningún test detectaría una regresión") → mínimo medio. `implementador`, `rapido` y el trabajo en línea con cambios cierran con `Riesgo: <N>[,<N>] (<motivo>) \| ninguno`. Si falta la línea, riesgo mínimo medio. El riesgo final es el máximo de todo y, si sube tras el cambio, se reaplican la tabla B y §5 | `orchestrator/policy.md` §1 y §6bis, `agents/clasificador.md`, `agents/implementador.md`, `agents/rapido.md`, schemas de salida |
-| 3. Presupuesto de evidencia | `busqueda` va en línea solo si son ≤3 archivos conocidos y cabe en 1 lote de ≤3 llamadas (~10k tokens). Más de 5 búsquedas secuenciales → `Explore` | `policy.md` §2B, `routing.md` |
+| 3. Presupuesto de evidencia | `busqueda` va en línea solo si son ≤3 archivos conocidos (hoy ≤2, ADR 0014) y cabe en 1 lote de ≤3 llamadas (~10k tokens). Más de 5 búsquedas secuenciales → `Explore` | `policy.md` §2B, `routing.md` |
 | 4. Comprobación del router | §5.3: antes de §7, el router vuelve a ejecutar 1 comando reportado por un worker y abre 1 cita de `Explore`. Si no coincide, cuenta como gate en rojo o como `Explore` insuficiente | `policy.md` §5 y §7 |
 | 5. Re-verificación limitada | Tras un RECHAZADO por implementación, el 2º ciclo va en `modo: recheck` con `recheck_findings`. Un hallazgo nuevo es advertencia y no gasta ciclo. Tras un replan, la revisión es completa | `policy.md` §3, `agents/verificador.md` |
 | 6. Severidad con base | El `verificador` recibe `base_commit`. Bloqueante = causado por el cambio y no reproducible en la base (se comprueba en una copia temporal con `git archive`). Siempre bloqueantes: criterio incumplido, regresión de un fix anterior, opción explícita ignorada, salida no pedida cambiada, secretos y acción sensible sin aprobar | `agents/verificador.md`, `docs/contracts/brief.schema.json` |
@@ -73,7 +73,7 @@ Documentación: [ADR 0011](decisions/0011-doctor-y-e2e.md). En [audit-pending.md
 
 Hallazgos de comportamiento con Claude Code 2.1.312:
 - Un worker que se detiene por `maxTurns` o por un error de API no dispara `SubagentStop`, así que no deja línea en `log.jsonl`.
-- En `claude -p`, el hook asíncrono `orch-telemetry` no llega a ejecutarse.
+- En `claude -p`, el hook asíncrono `orch-telemetry` no llega a ejecutarse (con 2.1.312; con 2.1.322 sí deja línea).
 - Por eso `ARCHITECTURE.md` ya no dice que se registran todos los workers, y `/orch-stats` avisa de que `tope` se queda corto.
 
 ## Release 0.2.0 (PR #12)
