@@ -4,7 +4,7 @@ Este archivo define cada término de la documentación del orquestador. Cada té
 
 | Término | Definición | Dónde aparece en el código |
 |---|---|---|
-| orquestador | Sistema formado por la política, seis workers, cinco hooks, permisos y tres comandos que reparte el trabajo de una sesión de Claude Code entre modelos. No es un programa: la política la interpreta el modelo de la sesión. | `~/.claude/orchestrator/policy.md`, `~/.claude/CLAUDE.md` (línea `@orchestrator/policy.md`) |
+| orquestador | Sistema formado por la política, seis workers, seis hooks (cinco registrados y uno opt-in), permisos y tres comandos que reparte el trabajo de una sesión de Claude Code entre modelos. No es un programa: la política la interpreta el modelo de la sesión. | `~/.claude/orchestrator/policy.md`, `~/.claude/CLAUDE.md` (línea `@orchestrator/policy.md`) |
 | política | Texto en lenguaje natural con las reglas del orquestador. Se carga en cada sesión vía `@orchestrator/policy.md`. | `~/.claude/orchestrator/policy.md` |
 | router | La sesión principal de Claude Code cuando aplica la política: clasifica, elige ruta, lanza workers y consolida. | `~/.claude/orchestrator/policy.md:4` |
 | worker | Subagente de Claude Code definido por el orquestador en `~/.claude/agents/`: `clasificador`, `Explore`, `rapido`, `implementador`, `arquitecto`, `verificador`. | `~/.claude/agents/*.md` |
@@ -23,7 +23,7 @@ Este archivo define cada término de la documentación del orquestador. Cada té
 | tabla A | Reglas del router para acciones sensibles y respuestas de worker. Tiene prioridad sobre la tabla B. | `~/.claude/orchestrator/policy.md:14-21` |
 | tabla B | Ruta inicial por tipo. Se genera desde `orchestrator/routing.json` del repo; hay una copia en `clasificador`. | `~/.claude/orchestrator/policy.md:24-32`, `~/.claude/agents/clasificador.md:18-24` |
 | fuente única de la tabla B | `orchestrator/routing.json` del repo: filas y umbrales de la tabla B. `scripts/render_routing.py` reescribe el texto entre `<!-- relevo:routing:begin -->` y `<!-- relevo:routing:end -->` en la política y en `clasificador`; con `--check` (en `make docs-check`) falla si no coinciden. | `orchestrator/routing.json`, `scripts/render_routing.py` |
-| plan | Archivo `.claude/work/plan-<tarea>.md` escrito por `arquitecto` con diagnóstico o diseño dividido en tramos. | `~/.claude/agents/arquitecto.md:13` |
+| plan | Archivo `.claude/work/<tarea>/plan.md` escrito por `arquitecto` con diagnóstico o diseño dividido en tramos. | `~/.claude/agents/arquitecto.md:13` |
 | tramo | Parte de un plan que se encarga a un `implementador`, con archivos, criterios, verificación y `depende de` propios. | `~/.claude/agents/arquitecto.md:11` |
 | subtarea | Parte de una petición que el router delega a un worker propio, con objetivo, superficie, criterios y `depende de`. Un tramo es la subtarea de un plan de `arquitecto`. | `~/.claude/orchestrator/policy.md:37` |
 | ola | Grupo de subtareas sin dependencias pendientes y con archivos disjuntos que se lanzan a la vez (máx 4 workers); se cierra cuando terminan todos y el gate 1 da verde, y entonces sale la siguiente. | `~/.claude/orchestrator/policy.md:37`, `:47` |
@@ -62,7 +62,7 @@ Este archivo define cada término de la documentación del orquestador. Cada té
 | `.claude/work/` | Carpeta en la raíz git del proyecto donde los workers escriben planes y reportes largos. | `~/.claude/orchestrator/policy.md:44` |
 | copia de seguridad del instalador | Directorio `<prefix>/.relevo-backups/<marca-de-tiempo>/` con lo que el instalador o el desinstalador iban a cambiar. Si su contenido coincide (checksum) con una copia anterior, se reutiliza esa; se conservan las 5 usadas más recientemente, más las fijadas (`.pinned`) y las que guardan un original de `--force`. | `scripts/relevo_install.py` (`make_backup`, `prune_backups`) |
 | telemetría | Registro de métricas por worker en `~/.claude/orchestrator/log.jsonl`, escrito por el hook `orch-telemetry`. | `~/.claude/hooks/orch-telemetry` |
-| doctor | Diagnóstico de solo lectura de la instalación: `~/.claude/orchestrator/doctor.py`, lanzado con `/orch-doctor`. Nueve comprobaciones; sale con 1 si alguna falla. Nunca aplica un remedio. | `~/.claude/orchestrator/doctor.py:598-608`, `~/.claude/commands/orch-doctor.md` |
+| doctor | Diagnóstico de solo lectura de la instalación: `~/.claude/orchestrator/doctor.py`, lanzado con `/orch-doctor`. Diez comprobaciones; sale con 1 si alguna falla. Nunca aplica un remedio. | `~/.claude/orchestrator/doctor.py:598-608`, `~/.claude/commands/orch-doctor.md` |
 | comprobación del doctor | Una prueba con id estable (`hooks:registered`, `manifest:drift`, `routing:sync`…), un estado `pass`, `warn` o `fail` y, si no pasa, un remedio que propone al humano. | `~/.claude/orchestrator/doctor.py:598-608` |
 | E2E con modelo falso | Tests del repo que ejecutan Claude Code real contra un servidor local que imita la API de Messages (`ANTHROPIC_BASE_URL`), con respuestas guionizadas, para observar hooks y telemetría sin API key. Opcionales: `make e2e`. | `tests/e2e/` (repo) |
 | `SIN_ESTADO` | Valor de `status` en telemetría cuando el reporte no contiene ESTADO, VEREDICTO ni JSON. | `~/.claude/hooks/orch-telemetry:61-65` |

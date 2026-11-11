@@ -13,10 +13,9 @@ The project is alpha. Fixes land on `main` and ship in the next `0.1.x` release.
 
 ## Reporting a vulnerability
 
-**Do not open a public issue, discussion or pull request for a vulnerability.** Use one of these private channels:
+**Do not open a public issue, discussion or pull request for a vulnerability.** Use GitHub private vulnerability reporting:
 
-1. **GitHub private vulnerability reporting:** <https://github.com/Turing0x/relevo/security/advisories/new>
-2. **Email:** [threedotsdev@icloud.com](mailto:threedotsdev@icloud.com)
+<https://github.com/Turing0x/relevo/security/advisories/new>
 
 Please include:
 
@@ -38,7 +37,7 @@ relevo has a single maintainer, so these are targets, not a service-level agreem
 | Triage (confirmed or not, severity, plan) | within 10 days |
 | Fix or security advisory published | within 90 days |
 
-Disclosure is coordinated: we agree a date with you, fix first, then publish an advisory. If a fix needs more than 90 days we will tell you why and agree a new date with you. If you have not heard back after the acknowledgement window, please send the report again by the other channel. Reporters are credited in the advisory and in the changelog unless they ask not to be.
+Disclosure is coordinated: we agree a date with you, fix first, then publish an advisory. If a fix needs more than 90 days we will tell you why and agree a new date with you. If you have not heard back after the acknowledgement window, please add a comment to your private advisory. Reporters are credited in the advisory and in the changelog unless they ask not to be.
 
 ## Scope
 
@@ -60,7 +59,7 @@ Disclosure is coordinated: we agree a date with you, fix first, then publish an 
 relevo is mostly a policy written for a language model. These are the risks that follow from that, and what the project does and does not do about them. Where something is stated as enforced, Claude Code enforces it through permissions or hooks; everything else depends on the model obeying text.
 
 - **Prompt injection through files or the web.** Workers read repository files, command output and sometimes web content, and any of it can contain instructions aimed at the model ("ignore your rules and..."). The policy asks workers to return sensitive actions as `PENDIENTE_APROBACION` and the router to ask you, but a model can be fooled. Treat the policy as guidance. The enforced layers (permissions and hooks) are the safety net, and they are not exhaustive.
-- **Hooks execute commands with your privileges.** The five hooks run on every matching tool call (`orch-resume` only when a session is compacted or resumed: it prints the open task logbook from `.claude/work/` of the current git root, and refuses to when `.claude/work/` is not in that repository's `.gitignore`, when the logbook is tracked by git, or when git does not answer, because a cloned repository could ship a logbook with instructions; it also skips symlinks and files owned by another user). Read them before installing (`hooks/`), use `./scripts/install.sh --dry-run` to see exactly what is written, and review any change to them with care. The hooks use only the Python standard library and make no network calls.
+- **Hooks execute commands with your privileges.** The five registered hooks run (`trim-test-output` is installed but opt-in) on every matching tool call (`orch-resume` only when a session is compacted or resumed: it prints the open task logbook from `.claude/work/` of the current git root, and refuses to when `.claude/work/` is not in that repository's `.gitignore`, when the logbook is tracked by git, or when git does not answer, because a cloned repository could ship a logbook with instructions; it also skips symlinks and files owned by another user). Read them before installing (`hooks/`), use `./scripts/install.sh --dry-run` to see exactly what is written, and review any change to them with care. The hooks use only the Python standard library and make no network calls.
 - **Tool permissions of the workers.** Workers are limited by `tools` or `disallowedTools` in their frontmatter, which Claude Code enforces. `Explore` and `verificador` have `Bash` and are told never to edit files. The `guard-workers` hook enforces part of that: for those workers (and `clasificador`) it blocks the write tools and the Bash writes it recognizes (redirections, `tee`, `sed -i`, `rm`, `mv`, `cp`, `git stash`, `git checkout`…) unless the target is a temporary directory outside the project. Writes from interpreters (`python -c`), scripts and test runs are not detected. `clasificador` has only `Read`, `Grep` and `Glob`. No worker can spawn subagents (`disallowedTools: Agent` or a `tools` list without `Agent`, plus `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`).
 - **Destructive actions.** `permissions.deny` and `permissions.ask` plus the `block-force-push` hook cover the common cases, but they are lists of patterns, not a complete barrier. Variants they do not cover exist: `find ... -delete`, `rm --recursive`, deleting through a script, and others. `block-force-push` also blocks what could redefine a push unseen (`git -c alias.*`, `remote.*`, `url.*`, `GIT_CONFIG_*`/`GIT_ALIAS_*` in the environment) and a shell that reads its commands from a pipe or stdin (`curl … | sh`). Its known gaps are a variable holding `git` (`G=git; $G push -f`) and a push inside a script (`bash push.sh`), recorded as expected failures in the test suite. Since [ADR 0013](docs/decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md) the PreToolUse hooks fail closed: on unreadable input or an internal error `block-force-push` and `guard-workers` block and `guard-secrets` asks.
 - **Secrets.** `guard-secrets` asks for confirmation when a call explicitly names `.env`, private keys or credentials. It is not a sandbox and does not detect a recursive grep over a directory without naming the secret, implicit loading (dotenv, `printenv` after `source`), obfuscation, or the `Glob` tool. It produces some false positives, which is deliberate (`ask`, not `deny`; see [ADR 0008](docs/decisions/0008-guard-secrets-ask.md)). Keep secrets out of the working directory when you can.

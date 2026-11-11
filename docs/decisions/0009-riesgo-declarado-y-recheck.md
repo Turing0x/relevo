@@ -3,7 +3,7 @@
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
 ## Contexto
-El riesgo se decidía solo antes de actuar (`clasificador` + juicio del router + palabras clave de §6), con una lista de palabras clave sin numerar que vivía solo en `clasificador`. El diff real podía tocar más de lo previsto sin que nada lo declarara. El 2º ciclo implementar→verificar repetía una revisión completa, y un hallazgo nuevo podía gastar el último ciclo aunque el defecto ya existiera antes del cambio. El brief tenía "archivos permitidos" sin formato, y los prompts bloqueantes podían llegar resumidos al usuario. Comparativa de origen: `docs/Gentle AI vs relevo qué aprender.md` del repo (fase 1, ideas 2-10).
+El riesgo se decidía solo antes de actuar (`clasificador` + juicio del router + palabras clave de §6), con una lista de palabras clave sin numerar que vivía solo en `clasificador`. El diff real podía tocar más de lo previsto sin que nada lo declarara. El 2º ciclo implementar→verificar repetía una revisión completa, y un hallazgo nuevo podía gastar el último ciclo aunque el defecto ya existiera antes del cambio. El brief tenía "archivos permitidos" sin formato, y los prompts bloqueantes podían llegar resumidos al usuario. Comparativa de origen: una comparativa interna con gentle-ai, no versionada (fase 1, ideas 2-10).
 
 ## Decisión
 Solo se añaden reglas; ninguna se relaja.

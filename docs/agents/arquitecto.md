@@ -12,7 +12,7 @@ Entrega diagnóstico o diseño, no código masivo (`~/.claude/agents/arquitecto.
 - Diseño: máximo 3 opciones, una recomendación, riesgos y un plan en tramos para `implementador` con archivos, criterios, verificación y `depende de` por tramo, el máximo de tramos independientes (≤~200 líneas y ≤5 archivos cada uno) agrupados en olas y un solo tramo dueño por archivo compartido (`:11`).
 - Replan: corrige la causa, actualiza el mismo archivo de plan y marca qué tramos cambian (`:12`).
 
-NO edita código salvo que el brief lo pida; solo escribe `.claude/work/plan-<tarea>.md` (`:13`). NO ejecuta acciones sensibles (`:13`). NO lanza subagentes (`disallowedTools: Agent`, `:7`).
+NO edita código salvo que el brief lo pida; solo escribe `.claude/work/<tarea>/plan.md` (`:13`). NO ejecuta acciones sensibles (`:13`). NO lanza subagentes (`disallowedTools: Agent`, `:7`).
 
 ## Cuándo se invoca
 - Tipo `arquitectura` o `bug_dificil` (`~/.claude/orchestrator/policy.md:30`).
@@ -50,7 +50,7 @@ Ilustrativo.
 Output:
 ```
 ESTADO: OK
-Plan: .claude/work/plan-pagos-idempotencia.md
+Plan: .claude/work/pagos-idempotencia/plan.md
 Conclusión: añadir clave de idempotencia por pedido y comprobarla antes de cobrar.
 Tramos: 2 en 2 olas — modelo+migración, servicio de cobro
 Riesgos: la migración toca la colección de pedidos (acción sensible).

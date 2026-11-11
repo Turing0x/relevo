@@ -3,17 +3,17 @@
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
 ## Contexto
-Fase 3 de la comparativa `docs/Gentle AI vs relevo qué aprender.md` del repo (ideas 12 y 14):
+Fase 3 de una comparativa interna con gentle-ai, no versionada (ideas 12 y 14):
 - Nada comprobaba una instalación ya hecha. Un hook sin permiso de ejecución, un `settings.json` editado a mano o una tabla B retocada en `~/.claude` solo se notaban cuando algo fallaba en una sesión real ([../failure-modes.md](../failure-modes.md)).
 - Varias preguntas sobre el comportamiento de Claude Code ([../audit-pending.md](../audit-pending.md) #1-#5 y #8) solo se podían responder a mano en una sesión nueva, y los tests ejecutaban los hooks con un JSON fabricado, nunca desde Claude Code.
 - `[VERIFICAR]` de la comparativa: que Claude Code acepta `ANTHROPIC_BASE_URL` hacia un servidor local y ejecuta hooks reales. Verificado con Claude Code 2.1.312.
 
 ## Decisión
 Solo se añaden herramientas y comprobaciones; ninguna regla de `~/.claude/orchestrator/policy.md` cambia.
-- **`~/.claude/orchestrator/doctor.py`** (Python stdlib, 3.9+) y el comando `/orch-doctor` (`~/.claude/commands/orch-doctor.md`). Nueve comprobaciones con id estable (`~/.claude/orchestrator/doctor.py:598-608`), cada una con estado `pass`, `warn` o `fail` y, si no pasa, un remedio:
+- **`~/.claude/orchestrator/doctor.py`** (Python stdlib, 3.9+) y el comando `/orch-doctor` (`~/.claude/commands/orch-doctor.md`). Nueve comprobaciones con id estable (hoy diez: se añadió `claude:version`) (`~/.claude/orchestrator/doctor.py:598-608`), cada una con estado `pass`, `warn` o `fail` y, si no pasa, un remedio:
   - `python:version`: el intérprete y el `python3` del PATH, ≥3.9.
   - `frontmatter:valid`: agentes (`name`, `description`, `model`, `effort`, `maxTurns`) y comandos; un agente de proyecto con nombre de worker es `warn` (§8).
-  - `hooks:executable`: los cuatro hooks existen, son archivos regulares, ejecutables y no escribibles por otros (`o+w` es `fail`).
+  - `hooks:executable`: los cuatro hooks existen (hoy cinco), son archivos regulares, ejecutables y no escribibles por otros (`o+w` es `fail`).
   - `hooks:registered`: cada hook está en su evento con un matcher que cubre lo que debe, incluido `orch-resume` en `SessionStart` `compact` y `resume`; `disableAllHooks` en el usuario o el proyecto es `fail`.
   - `env`: `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` distinto de `1` es `fail`; `CLAUDE_CODE_SUBAGENT_MODEL` distinto de `sonnet`, `warn`.
   - `manifest:drift`: un archivo del manifest que falta o una regla `deny` quitada es `fail`; un archivo modificado o una regla `ask` quitada, `warn`.
@@ -48,7 +48,7 @@ Solo se añaden herramientas y comprobaciones; ninguna regla de `~/.claude/orche
 
 ## Consecuencias
 - Cerrados por E2E con Claude Code 2.1.312: #1, #2, #3, #4 y #8 de [../audit-pending.md](../audit-pending.md). #5 queda parcial: cubre el error de API, no un timeout ni una interrupción del usuario.
-- Hallazgo: `SubagentStop` no se dispara cuando un worker se detiene por `maxTurns` o por un error de API, así que `orch-telemetry` no escribe nada y la columna `tope` de `/orch-stats` no puede contar esos casos. Además, en `claude -p` el hook `async` no llega a correr antes de que el proceso salga: no hay telemetría en modo headless. `test_worker_report_is_logged_by_orch_telemetry` registra el hook sin `async` en su `HOME` temporal para poder leer la línea. Corregirlo (hook síncrono o otra fuente de datos para `tope`) queda como trabajo aparte.
+- Hallazgo: `SubagentStop` no se dispara cuando un worker se detiene por `maxTurns` o por un error de API, así que `orch-telemetry` no escribe nada y la columna `tope` de `/orch-stats` no puede contar esos casos. Además, en `claude -p` el hook `async` no llega a correr antes de que el proceso salga: no hay telemetría en modo headless (con 2.1.312; con 2.1.322 sí deja línea). `test_worker_report_is_logged_by_orch_telemetry` registra el hook sin `async` en su `HOME` temporal para poder leer la línea. Corregirlo (hook síncrono o otra fuente de datos para `tope`) queda como trabajo aparte.
 - El E2E depende de una versión concreta de Claude Code y de los textos que devuelve (`400`, la nota de límite de turnos). Si un test cambia de resultado al actualizar Claude Code, hay que revisar este ADR, [../failure-modes.md](../failure-modes.md) y [../audit-pending.md](../audit-pending.md), no solo el test.
 - Una instalación anterior no tiene `routing.json` ni `render_routing.py`: `routing:sync` da `warn` hasta reinstalar.
 - El instalador copia tres archivos más (`doctor.py`, `routing.json`, `render_routing.py`) y el comando `orch-doctor.md`; el manifest los recoge y la desinstalación los quita.
