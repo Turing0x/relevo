@@ -562,6 +562,43 @@ class OutputFormatTests(unittest.TestCase):
                 self.assertIn("Formato (§10 de la política)", read("agents", f"{agent}.md"))
 
 
+class CostPolicyTests(unittest.TestCase):
+    def test_table_b_has_the_cost_thresholds(self) -> None:
+        policy = read("orchestrator", "policy.md")
+        needles = ("≤2 archivos conocidos y cabe en 1 lote de ≤2 llamadas (~10k tokens)", ">3 búsquedas secuenciales")
+        for needle in (*needles, "salida recortada solo si `trim-test-output` está activado"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, policy)
+                self.assertIn(needle, read("agents", "clasificador.md"))
+
+    def test_sonnet_only_for_level_1_experiment(self) -> None:
+        section = read("orchestrator", "policy.md").split("## 5.", 1)[1].split("\n## ", 1)[0]
+        needles = ("(opus; contexto limpio", "ADR 0019", "escalado", "no consume ciclo", "recheck", "siempre en opus")
+        for needle in (*needles, "verificador_modelo: opus"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, section)
+        self.assertIn('nivel 1 en modo `normal` se lanza con `model: "sonnet"`', section)
+        policy = read("orchestrator", "policy.md")
+        self.assertEqual(policy.count("sonnet"), section.count("sonnet") + policy.count("`implementador` (sonnet)"))
+
+    def test_project_template_can_disable_the_experiment(self) -> None:
+        self.assertIn("verificador_modelo: opus", read("orchestrator", "project-template.md"))
+
+    def test_compact_instructions_keep_the_logbook_data(self) -> None:
+        policy = read("orchestrator", "policy.md")
+        section = policy.split("## 11. Compact instructions", 1)[1]
+        for needle in ("estado.md", "base_commit", "arquitecto", "ciclos", "petición", "veredicto", "siguiente paso"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, section)
+        self.assertIn("Sigue solo tu brief, §4, §6, §6bis y §10", policy)
+
+    def test_session_close_suggests_clear(self) -> None:
+        section = read("orchestrator", "policy.md").split("## 9.", 1)[1].split("\n## ", 1)[0]
+        for needle in ("/rename", "/clear", "en vez de `/compact`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, section)
+
+
 class ImplementerQualityTests(unittest.TestCase):
     def test_implementer_states_quality_rules(self) -> None:
         text = read("agents", "implementador.md")

@@ -12,7 +12,7 @@ Hace cambios mecánicos sin diseño en uno o varios archivos: renombrar, mover, 
 NO rediseña (`:9`). NO toma decisiones de diseño: devuelve `ESCALAR`; un cambio mecánico que cruza módulos no es motivo. Con «workers en paralelo» en el brief no ejecuta formateadores sobre todo el repo ni git que cambie el árbol (`:10`). NO ejecuta acciones sensibles: devuelve `PENDIENTE_APROBACION` (`:11`). Siempre declara la línea de riesgo (`:12`).
 
 ## Cuándo se invoca
-Tarea de tipo `mecanica` que no es de ≤1 archivo, ≤10 líneas y salida corta, y toda subtarea mecánica de una ola (`~/.claude/orchestrator/policy.md:37`). Ver [../routing.md](../routing.md#paso-3-tabla-b-ruta-inicial-por-tipo) y `~/.claude/orchestrator/policy.md:29`.
+Tarea de tipo `mecanica` que no es de ≤1 archivo, ≤10 líneas y salida corta (la de tests/build llega ya recortada si `trim-test-output` está activado, ADR [0020](../decisions/0020-recorte-de-salida-de-tests.md)), y toda subtarea mecánica de una ola (`~/.claude/orchestrator/policy.md:37`). Ver [../routing.md](../routing.md#paso-3-tabla-b-ruta-inicial-por-tipo) y `~/.claude/orchestrator/policy.md:29`.
 
 ## Input
 El brief. Ve CLAUDE.md de usuario y de proyecto (no declara `omitClaudeMd`), y por tanto la política con la instrucción para workers de `~/.claude/orchestrator/policy.md:2`. NO ve el historial del chat (`~/.claude/orchestrator/policy.md:42`). Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).

@@ -3,6 +3,7 @@
 # out~ es estimación (caracteres generados / 4, sin thinking); ctx~ = entrada + caché leída + caché escrita.
 # La duración es la mediana (seg.med) porque hay outliers. t% = parte del tiempo total de workers.
 # Un agente con * no es un worker de relevo (sin contrato de salida: su estado sale SIN_ESTADO).
+# $~ = coste estimado a precio de lista; la telemetría no distingue el TTL de la caché, se asume el de 1 h.
 import json, os, re, sys
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -13,6 +14,25 @@ WORKERS = ("Explore", "arquitecto", "clasificador", "implementador", "rapido", "
 # Slugs de motivo del §5.2 (policy.md) más `escalado` del verificador; riesgo-1..6 son elementos del §6bis.
 MOTIVOS = ("riesgo-medio", "tamano", "prompt", "lineas", "archivos", "arquitecto", "replan", "obligatorio",
            "revision", "multitramo", "escalado")
+
+# $/MTok de lista, tabla del 2026-11-03. Estimación: revisar contra la página de precios antes de fiarse.
+PRICES = {
+    "claude-opus-5-5": {"in": 4.00, "cache_read": 0.20, "out": 20.00},
+    "claude-sonnet-5-5": {"in": 2.00, "cache_read": 0.10, "out": 10.00},
+    "claude-haiku-5-5": {"in": 0.10, "cache_read": 0.01, "out": 0.50},  # VERIFICAR cache_read (0,1x supuesto); in/out valen hasta 100K de prompt
+}
+CACHE_WRITE_MULT = 2.0  # Claude Code en suscripción escribe la caché con TTL 1 h
+
+def cost(r):
+    p = PRICES.get(r.get("model"))
+    if not p:
+        return None
+    n = lambda k: r[k] if isinstance(r.get(k), (int, float)) else 0
+    return (n("in") * p["in"] + n("cache_write") * p["in"] * CACHE_WRITE_MULT
+            + n("cache_read") * p["cache_read"] + n("out_est") * p["out"]) / 1e6
+
+def total_cost(rs):
+    return sum(c for c in map(cost, rs) if c is not None)
 
 def max_turns(agent, cwd):
     # El agente de proyecto pisa al global: buscar primero en <cwd>/.claude/agents.
@@ -57,7 +77,7 @@ def main():
         print(f"Sin llamadas en {days} días.")
         return
     print(f"Últimos {days} días — {sum(map(len, rows.values()))} llamadas")
-    print(f"{'agente':<17}{'n':>4}{'modelo':>24}{'turnos~':>8}{'tope':>6}{'out~':>8}{'ctx~':>9}{'seg.med':>8}"
+    print(f"{'agente':<17}{'n':>4}{'modelo':>24}{'turnos~':>8}{'tope':>6}{'out~':>8}{'ctx~':>9}{'seg.med':>8}{'$~':>8}"
           f"{'t%':>5}  estados")
     total = sum(r["dur_s"] for rs in rows.values() for r in rs if isinstance(r.get("dur_s"), (int, float))) or 1
     for agent, rs in sorted(rows.items(), key=lambda kv: -len(kv[1])):
@@ -73,18 +93,23 @@ def main():
         share = 100 * sum(r["dur_s"] for r in rs if isinstance(r.get("dur_s"), (int, float))) / total
         name = agent if agent in WORKERS else agent + "*"
         print(f"{name:<17}{len(rs):>4}{','.join(models)[-24:]:>24}{mean(rs, 'turns'):>8.1f}{hit:>6}"
-              f"{mean(rs, 'out_est'):>8.0f}{ctx:>9.0f}{med(rs, 'dur_s'):>8.0f}{share:>5.0f}  "
+              f"{mean(rs, 'out_est'):>8.0f}{ctx:>9.0f}{med(rs, 'dur_s'):>8.0f}{total_cost(rs):>8.2f}{share:>5.0f}  "
               + " ".join(f"{k}:{v}" for k, v in sorted(st.items(), key=lambda kv: -kv[1])))
     if any(agent not in WORKERS for agent in rows):
         print("* no es un worker de relevo: sin contrato de salida ni hooks de worker")
+    allrs = [r for rs in rows.values() for r in rs]
+    unpriced = sum(cost(r) is None for r in allrs)
+    print(f"Total estimado: ${total_cost(allrs):.2f} (precio de lista; out~ sin thinking → infraestima)"
+          + (f"; {unpriced} registros sin precio" if unpriced else ""))
     vrs = rows.get("verificador", [])
     if any(isinstance(r.get("nivel"), str) for r in vrs):
-        print("\nPor nivel (verificador; el nivel 0 no lanza worker y solo consta en §7)")
+        print("\nPor nivel (verificador, por modelo; el nivel 0 no lanza worker y solo consta en §7)")
         lv = defaultdict(list)
         for r in vrs:
-            lv[r["nivel"] if isinstance(r.get("nivel"), str) else "?"].append(r)
+            lv[(r["nivel"] if isinstance(r.get("nivel"), str) else "?",
+                (r.get("model") or "?").replace("claude-", ""))].append(r)
         unknown = defaultdict(int)
-        for nivel, rs in sorted(lv.items()):
+        for (nivel, model), rs in sorted(lv.items()):
             mot, rej = defaultdict(int), defaultdict(int)
             for r in rs:
                 if isinstance(r.get("motivo"), str):
@@ -92,8 +117,10 @@ def main():
                     rej[r["motivo"]] += r.get("status") == "RECHAZADO"
                     if r["motivo"] not in MOTIVOS and not re.fullmatch(r"riesgo-[1-6](-[1-6])*", r["motivo"]):
                         unknown[r["motivo"]] += 1
+            rech = sum(r.get("status") == "RECHAZADO" for r in rs)
             # motivo:n(R:k) = n revisiones con ese motivo, k de ellas RECHAZADO.
-            print(f"  {nivel:<8}n={len(rs)}  seg.med={med(rs, 'dur_s'):.0f}  RECHAZADO:{sum(r.get('status') == 'RECHAZADO' for r in rs)}  "
+            print(f"  {nivel:<8}{model:<14}n={len(rs)}  seg.med={med(rs, 'dur_s'):.0f}  RECHAZADO:{rech} ({100 * rech / len(rs):.0f}%)  "
+                  f"escalado:{sum(r.get('motivo') == 'escalado' for r in rs)}  $~{total_cost(rs):.2f}  "
                   + " ".join(f"{k}:{v}" + (f"(R:{rej[k]})" if rej[k] else "")
                              for k, v in sorted(mot.items(), key=lambda kv: -kv[1])))
         if unknown:
