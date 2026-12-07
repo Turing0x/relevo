@@ -50,7 +50,7 @@ Salida: reporte corto (ESTADO, VEREDICTO o JSON según agente). Detalle largo �
    - **Nivel 1, foco:** ≤200 líneas y ≤5 archivos de producción. Mínimo para docs que actúan como código (prompts, políticas, SKILL.md, planes aprobados), que cuentan como producción.
    - **Nivel 2, completo:** el resto (>200 líneas o >5 archivos de producción).
    Multitramo: gate 1 por tramo, `verificador` solo en tramos de riesgo alto (el último lo cubre la revisión final) y nivel 2 al final sobre el diff completo.
-   Pasarle la petición original LITERAL + criterios + archivos + `base_commit` (commit previo al cambio) + `modo` (`normal` | `recheck`) + `nivel` y `motivo` (slug: `riesgo-3`, `riesgo-medio`, `tamano`, `prompt`, `lineas`, `archivos`, `arquitecto`, `replan`, `obligatorio`, `revision`, `multitramo`) + resultado del gate 1. Nunca el razonamiento del implementador.
+   Pasarle la petición original LITERAL + criterios + archivos + `base_commit` (commit previo al cambio) + `modo` (`normal` | `recheck`) + `nivel` y `motivo` (slug: `riesgo-3`, `riesgo-medio`, `tamano`, `prompt`, `lineas`, `archivos`, `arquitecto`, `replan`, `obligatorio`, `revision`, `multitramo`; uno solo de esta lista, el primero que aplique, sin combinarlos ni inventar otros) + resultado del gate 1. Nunca el razonamiento del implementador.
 3. **Comprobación del router** (antes de §7): re-ejecuta 1 comando reportado por un worker (`Verificación:`/`Comandos:`), salvo que ya ejecutaras ese comando sobre el mismo estado, y abre 1 cita `archivo:línea` de `Explore` si se usó. Resultado distinto → el comando cuenta como gate 1 en rojo; la cita, como `Explore` insuficiente (A3).
 
 ## 6. Acciones sensibles (aprobación humana obligatoria)

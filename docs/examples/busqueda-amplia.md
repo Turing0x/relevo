@@ -8,7 +8,7 @@ Petición: "¿Dónde se configura el rate limit de carritos y súbelo de 20 a 30
 |---|---|---|---|
 | 1 | Router (opus) | Clasifica en línea. La primera parte es `busqueda` con ubicación desconocida | `~/.claude/orchestrator/policy.md:10` |
 | 2 | Router | Tabla B: búsqueda que no es de ≤3 archivos conocidos → `Explore`. Motivo: aislamiento de contexto | `policy.md:7`, `:28` |
-| 3 | `Explore` (haiku, low) | Sin CLAUDE.md, solo lectura, excluyendo `.env*`. Devuelve `Conclusión` y `Evidencia: backend/src/middleware/rateLimit.ts:8 — max: 20` | `~/.claude/agents/Explore.md:8-16` |
+| 3 | `Explore` (haiku, low) | Sin CLAUDE.md, solo lectura, excluyendo `.env*`. Devuelve `ESTADO: OK`, `Conclusión` y `Evidencia: backend/src/middleware/rateLimit.ts:8 — max: 20` | `~/.claude/agents/Explore.md:8-17` |
 | 4 | Router | Tabla A, regla 7: OK de `Explore` → sigue en línea con el resultado | `policy.md:21` |
 | 5 | Router | La segunda parte es `implementacion`: 1 archivo, complejidad 1, riesgo bajo → en línea | `policy.md:31` |
 | 6 | Router | Edita la línea. Gate determinista: test y lint verdes | `policy.md:47` |

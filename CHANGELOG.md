@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `/orch-stats`: `t%` column (share of total worker time), `*` on agents that are not relevo workers (e.g. `general-purpose`), rejections per reason in the level block (`obligatorio:32(R:9)`) and a line for reasons outside §5.2. New hints for mandatory-route overuse and turn caps.
+- `Explore` reports `ESTADO: OK | NO_ENCONTRADO | PENDIENTE_APROBACION` as its first line, so telemetry no longer counts it as `SIN_ESTADO`.
 - `guard-workers` hook (PreToolUse on Write, Edit, MultiEdit, NotebookEdit and Bash): for `verificador`, `Explore` and `clasificador` (by `agent_type`) it blocks the write tools and the Bash writes it recognizes (redirections, `tee`, `sed -i`, `rm`, `mv`, `cp`, `tar -x`, `git stash`/`checkout`/`restore`…) unless the target is a temporary directory outside the project, such as one from `mktemp -d`. Registered by the installer, removed by the uninstaller and checked by `/orch-doctor`. ADR 0013.
 - E2E: a real `verificador` cannot write to the repository or run `git stash`, can write under `mktemp -d`, and the main session is not affected (audit-pending #9).
 - Telemetry: `nivel` and `motivo` (a slug, never free text) on `verificador` records, read from a new `Nivel:` report line.
