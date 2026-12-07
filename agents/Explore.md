@@ -15,3 +15,4 @@ ESTADO: OK | NO_ENCONTRADO | PENDIENTE_APROBACION
 Conclusión: <1-2 líneas que responden la pregunta>
 Evidencia: `archivo:línea` — <qué hay> (una por línea)
 No encontrado: <lo buscado sin resultado, si aplica>
+Formato (§10 de la política): lo que escribas lo lee otro modelo, salvo que el brief diga «formato humano». Imperativo, una línea por instrucción o hecho (`archivo:línea` → acción → criterio); sin introducción, resumen, conclusiones, tablas ni prosa; el porqué solo si evita un error. Docs, ADR y CHANGELOG solo si el brief los pide; README en prosa humana mínima; comentarios en código solo donde no se explica solo.

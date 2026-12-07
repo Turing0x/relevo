@@ -291,7 +291,7 @@ class RiskLineTests(unittest.TestCase):
     def test_policy_feeds_the_risk_line_into_final_risk(self) -> None:
         policy = read("orchestrator", "policy.md")
         self.assertRegex(policy, r"riesgo final = max\([^)]*línea `Riesgo:` del worker")
-        self.assertIn("Sigue solo tu brief, §4, §6 y §6bis.", policy)
+        self.assertIn("Sigue solo tu brief, §4, §6, §6bis y §10.", policy)
 
 
 class PolicySyncTests(unittest.TestCase):
@@ -542,6 +542,24 @@ class VerifierLevelTests(unittest.TestCase):
             for needle in old:
                 with self.subTest(file=path.name, needle=needle):
                     self.assertNotIn(needle, text)
+
+
+class OutputFormatTests(unittest.TestCase):
+    """ADR 0017: by default every artefact is written for another model (policy §10)."""
+
+    def test_policy_defines_the_machine_format_and_its_exceptions(self) -> None:
+        policy = read("orchestrator", "policy.md")
+        section = policy.split("## 10.", 1)[1]
+        needles = ("lo lee otro modelo", "README: prosa para humanos", "«formato humano»", "formato de salida: humano")
+        for needle in needles:
+            with self.subTest(needle=needle):
+                self.assertIn(needle, section)
+        self.assertIn("Única excepción: `formato de salida: humano` (§10).", policy)
+
+    def test_every_writing_worker_carries_the_rule(self) -> None:
+        for agent in ("Explore", "arquitecto", "implementador", "rapido", "verificador"):
+            with self.subTest(agent=agent):
+                self.assertIn("Formato (§10 de la política)", read("agents", f"{agent}.md"))
 
 
 if __name__ == "__main__":

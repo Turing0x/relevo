@@ -138,7 +138,7 @@ Son 10 ideas. Todas añaden reglas o herramientas y ninguna relaja la política.
 Dos fases. Según CONTRIBUTING, los cambios en hooks, agentes y política necesitan revisión extra: un PR por fase.
 
 1. **Fase 1, refuerzo duro (0.3.0).** Ideas 1, 2 y 5. Hooks que fallan cerrado, `guard-workers` y el rojo heredado. ADR 0013. Nueva fila en `audit-pending.md` para `agent_type` en `PreToolUse`, cubierta con el E2E de `tests/e2e/`.
-2. **Fase 2, riesgo y alcance en código (0.4.0).** Ideas 3, 4, 6, 7 y 8. `riesgo.py` y `alcance.py` con reglas en JSON, comprobación de un bloqueante, coste en `/orch-stats` y fallback. ADR 0017.
+2. **Fase 2, riesgo y alcance en código (0.4.0).** Ideas 3, 4, 6, 7 y 8. `riesgo.py` y `alcance.py` con reglas en JSON, comprobación de un bloqueante, coste en `/orch-stats` y fallback. ADR 0018.
 
 Las ideas 9 y 10 esperan a tener datos: comparar `/orch-stats` a los 30 días (rechazos por nivel, ciclos consumidos, archivos que repiten). Si los rechazos se concentran en pocos archivos, entran en una fase 3.
 
