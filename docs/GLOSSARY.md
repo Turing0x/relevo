@@ -24,7 +24,9 @@ Este archivo define cada término de la documentación del orquestador. Cada té
 | tabla B | Ruta inicial por tipo. Se genera desde `orchestrator/routing.json` del repo; hay una copia en `clasificador`. | `~/.claude/orchestrator/policy.md:24-32`, `~/.claude/agents/clasificador.md:18-24` |
 | fuente única de la tabla B | `orchestrator/routing.json` del repo: filas y umbrales de la tabla B. `scripts/render_routing.py` reescribe el texto entre `<!-- relevo:routing:begin -->` y `<!-- relevo:routing:end -->` en la política y en `clasificador`; con `--check` (en `make docs-check`) falla si no coinciden. | `orchestrator/routing.json`, `scripts/render_routing.py` |
 | plan | Archivo `.claude/work/plan-<tarea>.md` escrito por `arquitecto` con diagnóstico o diseño dividido en tramos. | `~/.claude/agents/arquitecto.md:13` |
-| tramo | Parte de un plan que se encarga a un `implementador`, con archivos, criterios y verificación propios. | `~/.claude/agents/arquitecto.md:11` |
+| tramo | Parte de un plan que se encarga a un `implementador`, con archivos, criterios, verificación y `depende de` propios. | `~/.claude/agents/arquitecto.md:11` |
+| subtarea | Parte de una petición que el router delega a un worker propio, con objetivo, superficie, criterios y `depende de`. Un tramo es la subtarea de un plan de `arquitecto`. | `~/.claude/orchestrator/policy.md:37` |
+| ola | Grupo de subtareas sin dependencias pendientes y con archivos disjuntos que se lanzan a la vez (máx 4 workers); el gate 1 corre al cerrarla. | `~/.claude/orchestrator/policy.md:37`, `:47` |
 | replan | Nueva llamada a `arquitecto` con los hallazgos tras ESCALAR de `implementador` o RECHAZADO con `Causa: diseño`. | `~/.claude/orchestrator/policy.md:19` |
 | ciclo | Una iteración implementar→verificar. Cuenta todo RECHAZADO y todo gate determinista en rojo. | `~/.claude/orchestrator/policy.md:36`, `:47` |
 | recheck | Modo del `verificador` en el 2º ciclo tras RECHAZADO con `Causa: implementación` o dudosa: revisa solo los hallazgos previos (`recheck_findings`); un hallazgo nuevo es advertencia y no consume ciclo. | `~/.claude/orchestrator/policy.md:36`, `~/.claude/agents/verificador.md:15` |

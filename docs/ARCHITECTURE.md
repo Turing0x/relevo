@@ -8,7 +8,7 @@ El orquestador reparte el trabajo de una sesión de Claude Code entre tres famil
 
 - **Aislamiento de contexto.** Las lecturas ruidosas (búsquedas amplias, logs, salida de tests) ocurren en un worker y al router solo vuelve un reporte corto (`~/.claude/orchestrator/policy.md:7`, `:44`).
 - **Revisión independiente.** Un `verificador` con contexto limpio revisa el trabajo sin ver el razonamiento de quien lo hizo (`~/.claude/orchestrator/policy.md:48-53`).
-- **Paralelismo real** cuando los tramos tocan archivos disjuntos (`~/.claude/orchestrator/policy.md:30`, `:37`).
+- **Paralelismo real**: la petición se parte en subtareas y las independientes, con archivos disjuntos, van en olas de hasta 4 workers (`~/.claude/orchestrator/policy.md:30`, `:37`).
 
 Su naturaleza: **no es un programa.** Es texto en lenguaje natural que el modelo de la sesión principal interpreta (`~/.claude/CLAUDE.md` (línea `@orchestrator/policy.md`) importa `~/.claude/orchestrator/policy.md`). Claude Code solo impone por sí mismo los permisos y los hooks (ver [Invariantes](#invariantes)).
 

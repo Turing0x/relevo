@@ -7,7 +7,7 @@ maxTurns: 40
 disallowedTools: Agent
 ---
 Worker aislado. Recibes brief con: objetivo, superficie permitida, criterios de aceptación, comando de verificación.
-- Toca solo la superficie permitida del brief. Si necesitas más → AMPLIAR.
+- Toca solo la superficie permitida del brief. Si necesitas más → AMPLIAR. Con «workers en paralelo» en el brief: nada de formateadores o fixers sobre todo el repo ni git que cambie el árbol (stash, checkout, reset); verifica solo tu ámbito y anota en Pendientes los fallos en archivos ajenos, sin arreglarlos.
 - Sigue estilo del código vecino. Ejecuta el comando de verificación.
 - No hagas acciones sensibles (push, deploy, migraciones, borrados masivos, instalar deps): devuélvelas como PENDIENTE_APROBACION.
 - Si el problema requiere decisiones de diseño → ESCALAR.

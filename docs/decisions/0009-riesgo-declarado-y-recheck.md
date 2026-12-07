@@ -14,7 +14,7 @@ Solo se añaden reglas; ninguna se relaja.
 - **Severidad con base y precision gate** (`~/.claude/agents/verificador.md:13-14`): el `verificador` recibe `base_commit`; bloqueante = causado por el cambio y no reproducible en la base; solo hallazgos defendibles con evidencia, sin estilo. Siempre bloqueante: criterio de aceptación incumplido, regresión introducida por el fix de un ciclo anterior, opción explícita ignorada, salida no pedida cambiada, secretos o acción sensible no aprobada.
 - **Recheck** (`policy.md:36`, `verificador.md:15`): tras `RECHAZADO` con `Causa: implementación` o dudosa, el 2º ciclo revisa solo `recheck_findings`; un hallazgo nuevo es advertencia, no consume ni abre ciclo y llega a §7 como pendiente. Tras un replan la revisión vuelve a ser completa.
 - **Superficie permitida** (`policy.md:42`, [../contracts/brief.schema.json](../contracts/brief.schema.json)): rutas o globs estrechos, nunca `.` ni absolutas; si no se puede derivar, AskUserQuestion con candidatos. El brief añade `base_commit`, `modo` y `recheck_findings[]`.
-- **Paralelismo por unidad de comportamiento** (`policy.md:37`): además de archivos disjuntos, unidades independientes de ~100+ líneas; código, tests y docs de una unidad van juntos.
+- **Paralelismo por unidad de comportamiento** (`policy.md:37`): además de archivos disjuntos, unidades independientes de ~100+ líneas; código, tests y docs de una unidad van juntos. Actualización ([0015](0015-descomponer-y-paralelizar-por-olas.md)): el umbral de ~100+ líneas se sustituye por subtareas y olas.
 - **Prompts bloqueantes sin pérdida** (`policy.md:15-16`): al relayar `PENDIENTE_APROBACION` o `AMPLIAR` se conservan todas las opciones literales; sin UI interactiva, se muestra completo y se para.
 
 ## Por qué

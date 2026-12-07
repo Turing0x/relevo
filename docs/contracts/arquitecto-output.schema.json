@@ -19,7 +19,7 @@
     },
     "tramos": {
       "type": "string",
-      "description": "<nº> — <nombres cortos>"
+      "description": "<nº> en <k> olas — <nombres cortos>"
     },
     "riesgos": {
       "type": "string"

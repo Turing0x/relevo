@@ -16,7 +16,7 @@ NO toca nada fuera de la superficie permitida: devuelve `AMPLIAR` (`:10`). NO to
 - `ESCALAR` de `rapido` (`~/.claude/orchestrator/policy.md:17`).
 - Cada tramo tras un `OK` de `arquitecto` (`~/.claude/orchestrator/policy.md:21`).
 - Re-brief tras `RECHAZADO` con `Causa: implementación` o tras gate determinista en rojo (`~/.claude/orchestrator/policy.md:20`, `:47`).
-- En paralelo con otros `implementador` solo si cada uno lleva una unidad de comportamiento independiente (~100+ líneas) con su código, tests y docs (`~/.claude/orchestrator/policy.md:37`).
+- En paralelo con otros `implementador`, uno por subtarea de la misma ola (archivos disjuntos, sin dependencias pendientes), cada uno con su código, tests y docs (`~/.claude/orchestrator/policy.md:37`). Con «workers en paralelo» en el brief no ejecuta formateadores sobre todo el repo ni git que cambie el árbol, y verifica solo su ámbito (`~/.claude/agents/implementador.md:10`).
 
 Ver [../routing.md](../routing.md).
 
