@@ -310,7 +310,7 @@ class PolicySyncTests(unittest.TestCase):
         assert row is not None
         line = next(x for x in read("agents", "clasificador.md").splitlines() if x.strip().startswith("busqueda →"))
         self.assertIn(f"en_linea si {row.group(1)};", line)
-        for text in ("1 lote de ≤3 llamadas (~10k tokens)", ">5 búsquedas secuenciales"):
+        for text in ("1 lote de ≤2 llamadas (~10k tokens)", ">3 búsquedas secuenciales"):
             with self.subTest(text=text):
                 self.assertIn(text, row.group(0))
                 self.assertIn(text, line)
@@ -344,7 +344,7 @@ class PolicySyncTests(unittest.TestCase):
                 self.assertEqual(routing.run(root, check=True), 0)
                 path = root / routing.CLASIFICADOR
                 path.write_text(
-                    path.read_text(encoding="utf-8").replace("≤2 archivos y salida", "≤3 archivos y salida")
+                    path.read_text(encoding="utf-8").replace("≤1 archivo, ≤10 líneas y salida", "≤3 archivos y salida")
                 )
                 self.assertEqual(routing.run(root, check=True), 1)
                 self.assertEqual(routing.run(root, check=False), 0)

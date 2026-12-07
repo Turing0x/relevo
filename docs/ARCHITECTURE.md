@@ -9,15 +9,16 @@ El orquestador reparte el trabajo de una sesión de Claude Code entre tres famil
 - **Aislamiento de contexto.** Las lecturas ruidosas (búsquedas amplias, logs, salida de tests) ocurren en un worker y al router solo vuelve un reporte corto (`~/.claude/orchestrator/policy.md:7`, `:44`).
 - **Revisión independiente.** Un `verificador` con contexto limpio revisa el trabajo sin ver el razonamiento de quien lo hizo (`~/.claude/orchestrator/policy.md:48-53`).
 - **Paralelismo real**: la petición se parte en subtareas y las independientes, con archivos disjuntos, van en olas de hasta 4 workers (`~/.claude/orchestrator/policy.md:30`, `:37`).
+- **Coste.** La búsqueda amplia y el trabajo mecánico van a haiku (`Explore`, `rapido`), mucho más barato que la sesión principal (`~/.claude/orchestrator/policy.md:7`).
 
 Su naturaleza: **no es un programa.** Es texto en lenguaje natural que el modelo de la sesión principal interpreta (`~/.claude/CLAUDE.md` (línea `@orchestrator/policy.md`) importa `~/.claude/orchestrator/policy.md`). Claude Code solo impone por sí mismo los permisos y los hooks (ver [Invariantes](#invariantes)).
 
 ## Cuándo NO usarlo (delegar)
 
-La política ordena trabajar en línea, sin worker, cuando delegar no aporta ninguno de los tres motivos anteriores (`~/.claude/orchestrator/policy.md:7`):
+La política ordena trabajar en línea, sin worker, cuando delegar no aporta ninguno de los motivos anteriores (`~/.claude/orchestrator/policy.md:7`):
 
-- Búsquedas de ≤3 archivos conocidos.
-- Tareas mecánicas de ≤2 archivos con salida corta.
+- Búsquedas de ≤2 archivos conocidos en 1 lote de ≤2 llamadas.
+- Tareas mecánicas de 1 archivo, ≤10 líneas y salida corta.
 - Implementaciones de ≤2 archivos, complejidad ≤2 y riesgo no alto.
 
 Detalle en [routing.md](routing.md). Motivo registrado: "un worker arranca en frío y pierde contexto" (`~/.claude/orchestrator/policy.md:7`); ver [decisions/0003-delegar-por-motivo.md](decisions/0003-delegar-por-motivo.md).

@@ -54,10 +54,10 @@ Hay una copia en `~/.claude/agents/clasificador.md:17-23`. Las dos se generan de
 | Tipo | Condición | Agente | Modelo | Fuente |
 |---|---|---|---|---|
 | `revision` | siempre | `verificador` | opus | `~/.claude/orchestrator/policy.md:27` |
-| `busqueda` | ≤3 archivos conocidos y cabe en 1 lote de ≤3 llamadas (~10k tokens) | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:28` |
-| `busqueda` | resto, o en línea ya van >5 búsquedas secuenciales | `Explore` | haiku | `~/.claude/orchestrator/policy.md:28` |
-| `mecanica` (incluye ejecutar tests/build y acciones sensibles puras como deploy o push) | ≤2 archivos y salida corta | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:29` |
-| `mecanica` | resto | `rapido` | haiku | `~/.claude/orchestrator/policy.md:29` |
+| `busqueda` | ≤2 archivos conocidos y cabe en 1 lote de ≤2 llamadas (~10k tokens) | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:28` |
+| `busqueda` | resto, o en línea ya van >3 búsquedas secuenciales | `Explore` | haiku | `~/.claude/orchestrator/policy.md:28` |
+| `mecanica` (incluye ejecutar tests/build y acciones sensibles puras como deploy o push) | ≤1 archivo, ≤10 líneas y salida corta | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:29` |
+| `mecanica` | resto, y toda subtarea mecánica de una ola | `rapido` | haiku | `~/.claude/orchestrator/policy.md:29` |
 | `arquitectura`, `bug_dificil` | siempre | `arquitecto` → plan → `implementador` por tramo, por olas en paralelo (§3) | opus → sonnet | `~/.claude/orchestrator/policy.md:30` |
 | `implementacion` (incluye escribir tests) | ≤2 archivos, complejidad ≤2, riesgo no alto | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:31` |
 | `implementacion` | complejidad ≥4 o >5 archivos | como `arquitectura` | opus → sonnet | `~/.claude/orchestrator/policy.md:31` |

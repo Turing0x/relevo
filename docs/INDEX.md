@@ -46,6 +46,7 @@ El orquestador es una política en lenguaje natural (`~/.claude/orchestrator/pol
 | [decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md](decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md) | Hooks que fallan cerrado, más casos de `block-force-push` y `guard-secrets`, y `guard-workers` para los workers de solo lectura | Un hook bloquee algo legítimo |
 | [decisions/0014-verificador-solo-en-lo-principal.md](decisions/0014-verificador-solo-en-lo-principal.md) | El `verificador` solo para riesgo medio o alto, docs que actúan como código, rutas obligatorias y cambios grandes | Notes revisiones de más o de menos |
 | [decisions/0015-descomponer-y-paralelizar-por-olas.md](decisions/0015-descomponer-y-paralelizar-por-olas.md) | Partir la petición en subtareas con dependencias y lanzar las independientes en olas paralelas | Veas trabajo en serie que podía ir a la vez |
+| [decisions/0016-haiku-para-busqueda-y-mecanica.md](decisions/0016-haiku-para-busqueda-y-mecanica.md) | Coste como motivo para delegar: búsqueda amplia y trabajo mecánico a haiku (`Explore`, `rapido`) | Veas que haiku no trabaja |
 | [audit-pending.md](audit-pending.md) | Comprobaciones en ejecución: cerradas por el E2E y pendientes (`[VERIFICAR]`) | Hagas la auditoría |
 | [avances.md](avances.md) | Registro de lo hecho desde 0.1.0: fases, PR, verificación, instalación y pendientes | Quieras saber en qué punto está el proyecto |
 

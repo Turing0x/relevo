@@ -175,7 +175,7 @@ class BrokenInstallTests(DoctorCase):
     def test_agent_without_frontmatter_or_max_turns(self) -> None:
         (self.prefix / "agents" / "verificador.md").write_text("sin frontmatter\n", encoding="utf-8")
         path = self.prefix / "agents" / "rapido.md"
-        path.write_text(path.read_text(encoding="utf-8").replace("maxTurns: 15\n", ""), encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8").replace("maxTurns: 25\n", ""), encoding="utf-8")
         details = "\n".join(self.assert_fails("frontmatter:valid")["details"])
         self.assertIn("verificador.md: no empieza por '---'", details)
         self.assertIn("rapido.md: maxTurns", details)
