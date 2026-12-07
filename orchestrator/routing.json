@@ -44,7 +44,7 @@
       "tipos": ["implementacion"],
       "etiqueta": "implementacion (incluye escribir tests)",
       "en_linea": "≤{implementacion_max_archivos} archivos, complejidad ≤{implementacion_max_complejidad}, riesgo no alto",
-      "si_no": "complejidad ≥{arquitecto_min_complejidad} o >{arquitecto_mas_de_archivos} archivos → como arquitectura; resto → `implementador` (sonnet), uno por subtarea independiente (§3)",
+      "si_no": "partir antes en subtareas (§3) y aplicar esta fila a cada una: diseño que decidir, complejidad ≥{arquitecto_min_complejidad} o >{arquitecto_mas_de_archivos} archivos → como arquitectura; resto → `implementador` (sonnet), uno por subtarea",
       "clasificador": "implementacion → en_linea si ≤{implementacion_max_archivos} archivos, complejidad ≤{implementacion_max_complejidad} y riesgo no alto; si no, arquitecto si complejidad ≥{arquitecto_min_complejidad} o >{arquitecto_mas_de_archivos} archivos; resto implementador"
     }
   ]

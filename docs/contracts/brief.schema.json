@@ -48,6 +48,13 @@
       "type": "string",
       "description": "Solo si existe plan de arquitecto: .claude/work/plan-<tarea>.md"
     },
+    "workers_en_paralelo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Superficies de los otros workers de la misma ola; con este campo el implementador no ejecuta formateadores globales ni git que cambie el árbol (~/.claude/orchestrator/policy.md:41, ~/.claude/agents/implementador.md:10)."
+    },
     "peticion_original_literal": {
       "type": "string",
       "description": "Obligatorio solo para verificador (~/.claude/orchestrator/policy.md:53)."

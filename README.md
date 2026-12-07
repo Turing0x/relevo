@@ -17,7 +17,7 @@ Compared with using a single agent for everything, it gives you three things (so
 
 - **Context isolation.** Noisy reads (wide searches, logs, test output) happen inside a worker. Only a short report goes back to the router.
 - **Independent review.** A `verificador` starts with a clean context and reviews the work without seeing the reasoning of whoever did it.
-- **Real parallelism** when the pieces of a plan touch disjoint files.
+- **Real parallelism**: the request is split into subtasks, and independent ones with disjoint files run in waves of up to 4 workers.
 
 On top of that, the safety-critical rules (no force push, ask before touching secrets, no sub-subagents) are enforced by Claude Code permissions and hooks, not just by the prompt. The policy itself also tells the router **not** to delegate when none of the three reasons above applies: a worker starts cold and loses context, so small tasks stay in line.
 

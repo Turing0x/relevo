@@ -112,7 +112,7 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 
 | Estado | Dónde vive | Quién lo lee |
 |---|---|---|
-| Contadores de presupuesto (llamadas a `arquitecto`, ciclos), tramos, último veredicto y siguiente paso | Contexto del router y, si la tarea usa `arquitecto`, tiene más de un tramo o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
+| Contadores de presupuesto (llamadas a `arquitecto`, ciclos), tramos o subtareas con ola y `depende de`, último veredicto y siguiente paso | Contexto del router y, si la tarea usa `arquitecto`, tiene más de un tramo o subtarea o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
 | Plan y reportes largos | `<raíz git>/.claude/work/` | Router y workers por ruta |
 | Telemetría | `~/.claude/orchestrator/log.jsonl` | Solo `stats.py` / `/orch-stats`; el router no la consulta al enrutar |
 | Memoria persistente de workers | No existe (ningún worker declara `memory:`) | — |

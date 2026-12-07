@@ -17,7 +17,7 @@ Frente a usar un único agente para todo, aporta tres cosas (fuente: [`docs/ARCH
 
 - **Aislamiento de contexto.** Las lecturas ruidosas (búsquedas amplias, logs, salida de tests) ocurren dentro de un worker. Al router solo vuelve un reporte corto.
 - **Revisión independiente.** Un `verificador` empieza con el contexto limpio y revisa el trabajo sin ver el razonamiento de quien lo hizo.
-- **Paralelismo real** cuando los tramos de un plan tocan archivos disjuntos.
+- **Paralelismo real**: la petición se parte en subtareas y las independientes, con archivos disjuntos, van en olas de hasta 4 workers.
 
 Además, las reglas críticas para la seguridad (nada de force push, pedir confirmación antes de tocar secretos, sin sub-subagentes) las imponen los permisos y los hooks de Claude Code, no solo el prompt. La propia política ordena al router **no** delegar cuando no aplica ninguno de los tres motivos anteriores: un worker arranca en frío y pierde contexto, así que las tareas pequeñas se hacen en línea.
 
