@@ -30,11 +30,12 @@ from typing import Any, Callable
 MANIFEST_REL = "orchestrator/.relevo-manifest.json"
 AGENTS = ("Explore", "arquitecto", "clasificador", "implementador", "rapido", "verificador")
 COMMANDS = ("orch-doctor", "orch-stats", "orchestrator-init")
-HOOKS = ("block-force-push", "guard-secrets", "orch-resume", "orch-telemetry")
+HOOKS = ("block-force-push", "guard-secrets", "guard-workers", "orch-resume", "orch-telemetry")
 # (event, values the matcher must cover, hook). Kept equal to templates/settings.example.json by the tests.
 EXPECTED_HOOKS = (
     ("PreToolUse", ("Bash",), "block-force-push"),
     ("PreToolUse", ("Bash", "Grep", "Read"), "guard-secrets"),
+    ("PreToolUse", ("Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"), "guard-workers"),
     ("SubagentStop", (), "orch-telemetry"),
     ("SessionStart", ("compact", "resume"), "orch-resume"),
 )

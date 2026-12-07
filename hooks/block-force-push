@@ -1,44 +1,250 @@
 #!/usr/bin/env python3
-# PreToolUse(Bash): bloquea force push en cualquier sintaxis (flag al final, -C dir, +refspec,
-# bash -c "...", --mirror, --force-with-lease). permissions.deny solo cubre la forma canónica.
-import json, re, shlex, sys
+# PreToolUse(Bash): bloquea force push y borrado remoto en cualquier sintaxis conocida (flag al final,
+# -C dir, +refspec, --mirror, --force-with-lease, bash -c, eval, here-string, pwsh -Command/-EncodedCommand,
+# cmd /c) y lo que puede redefinir un push sin verse: git -c alias.*/remote.*/url.*/include*/core.hooksPath,
+# git config que escribe esas claves, GIT_CONFIG*/GIT_ALIAS* en el entorno, un shell que lee órdenes de un
+# pipe o de stdin y xargs que alimenta git push. permissions.deny solo cubre la forma canónica.
+# Falla cerrado (ADR 0013): entrada ilegible o error interno → bloquea. Casos tomados de atta/spine/guard.py
+# (github.com/esneyder/atta, MIT). No detecta: git en una variable ($G push -f), scripts o intérpretes.
+import base64, json, re, shlex, sys
 
-def segments(cmd):
-    # Trocea por separadores de shell y abre sh/bash/zsh -c "..." recursivamente.
-    for part in re.split(r"&&|\|\||[;|\n&()`]|\$\(", cmd):
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh", "mksh", "fish")
+PWSH = ("pwsh", "powershell", "pwsh.exe", "powershell.exe")
+CMD = ("cmd", "cmd.exe")
+# Claves de git que pueden convertir un push normal en uno forzado o redirigirlo.
+GIT_KEYS = re.compile(r"(alias|remote|url|include|includeif)\.|core\.hookspath$", re.I)
+GIT_ENV = re.compile(r"^(\$env:)?GIT_(CONFIG|ALIAS)\w*(=|$)", re.I)
+EXPORTS = ("export", "declare", "typeset", "readonly", "local", "env", "set", "setenv")
+# Opciones de git config que no escriben; con ellas, la clave no se cambia.
+CONFIG_READ = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "--show-origin",
+               "--show-scope", "--name-only", "get", "list")
+CONFIG_VALUED = ("-f", "--file", "--blob", "--type", "--default", "--comment", "--value", "-t")
+SPLIT = re.compile(r"(&&|\|\||[;|\n&()`]|\$\()")
+MAX_DEPTH = 8
+
+
+class Blocked(Exception):
+    pass
+
+
+def segments(cmd, depth=0):
+    # Trocea por separadores de shell; devuelve (tokens, alimentado_por_pipe) y abre lo anidado.
+    if depth > MAX_DEPTH:
+        raise Blocked("anidamiento de shells demasiado profundo")
+    if re.search(r"SetEnvironmentVariable", cmd, re.I) and re.search(r"GIT_(CONFIG|ALIAS)", cmd, re.I):
+        raise Blocked("GIT_CONFIG*/GIT_ALIAS* en el entorno puede redefinir git")
+    pending = ""
+    for part in SPLIT.split(cmd):
+        if SPLIT.fullmatch(part):
+            pending += part
+            continue
         try:
             toks = shlex.split(part, posix=True)
         except ValueError:
             toks = part.split()
-        for i, t in enumerate(toks):
-            if t.rsplit("/", 1)[-1] in ("sh", "bash", "zsh") and "-c" in toks[i + 1:i + 2] and i + 2 < len(toks):
-                yield from segments(toks[i + 2])
-        yield toks
+        if not toks:
+            continue
+        piped, pending = "|" in pending.replace("||", ""), ""
+        yield toks, piped
+        yield from nested(toks, piped, depth)
 
-def is_force_push(toks):
+
+def opt_cluster(t, letter):
+    return re.fullmatch(r"-[a-zA-Z]+", t) is not None and letter in t[1:]
+
+
+WRAPPERS = ("sudo", "doas", "env", "nice", "nohup", "timeout", "command", "exec", "builtin", "time", "stdbuf",
+            "xargs", "ionice")
+KEYWORDS = ("!", "{", "}", "if", "then", "elif", "else", "fi", "do", "done", "while", "until")
+WRAPPER_VALUED = ("-u", "-g", "-n", "-I", "-P", "-L", "-d", "-E", "-s", "-a", "-k", "-c", "-p", "--signal")
+ASSIGN = re.compile(r"[A-Za-z_]\w*=")
+
+
+def basename(t):
+    return t.replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
+def command_index(toks):
+    # Índice de la palabra de orden: salta asignaciones, palabras clave y envoltorios (sudo, env, xargs...).
+    k = 0
+    while k < len(toks):
+        t = toks[k]
+        if ASSIGN.match(t) or t in KEYWORDS:
+            k += 1
+        elif basename(t) in WRAPPERS:
+            wrapper, k = basename(t), k + 1
+            while k < len(toks) and (toks[k].startswith("-") or ASSIGN.match(toks[k])
+                                     or (wrapper == "timeout" and re.fullmatch(r"[\d.]+[smhd]?", toks[k]))):
+                k += 2 if toks[k] in WRAPPER_VALUED else 1
+        else:
+            return k
+    return None
+
+
+def nested(toks, piped, depth):
     for i, t in enumerate(toks):
-        if t.rsplit("/", 1)[-1] != "git":
+        if t.startswith("<<<") and len(t) > 3:
+            yield from segments(t[3:], depth + 1)
+        elif t == "<<<" and i + 1 < len(toks):
+            yield from segments(toks[i + 1], depth + 1)
+    k = command_index(toks)
+    if k is None:
+        return
+    base, rest = basename(toks[k]), toks[k + 1:]
+    if base == "eval" and rest:
+        yield from segments(" ".join(rest), depth + 1)
+    elif base in SHELLS:
+        yield from shell(rest, piped, depth)
+    elif base in PWSH:
+        yield from powershell(rest, piped, depth)
+    elif base in CMD:
+        for j, a in enumerate(rest):
+            if a.lower() in ("/c", "/k", "/r"):
+                yield from segments(" ".join(rest[j + 1:]), depth + 1)
+                break
+
+
+def shell(args, piped, depth):
+    # sh -c 'x' → analiza x; sh script → no se ve (hueco conocido); sh que lee órdenes de un pipe o de un
+    # archivo por stdin (< f) → bloquea; un heredoc (<<EOF) se revisa línea a línea en segments().
+    j = 0
+    while j < len(args) and re.fullmatch(r"[-+][a-zA-Z]+|--[\w-]+", args[j]):
+        if opt_cluster(args[j], "c"):
+            if j + 1 < len(args):
+                yield from segments(args[j + 1], depth + 1)
+            return
+        j += 2 if args[j] in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file") else 1
+    operands, k = [], j
+    while k < len(args):
+        a = args[k]
+        if a == "<" or (a.startswith("<") and not a.startswith("<<")) or a in ("0<", "<&0"):
+            raise Blocked("un shell que lee órdenes de stdin no se puede revisar")
+        if a in (">", ">>", "2>", "2>>", "&>", ">|", "<<", "<<-", "<<<"):
+            k += 2
+            continue
+        if not a.startswith(("<", ">", "2>", "&>")) and a not in ("-", "/dev/stdin"):
+            operands.append(a)
+        k += 1
+    if not operands and piped:
+        raise Blocked("un shell que lee órdenes de un pipe no se puede revisar")
+
+
+def powershell(args, piped, depth):
+    for j, a in enumerate(args):
+        if not a.startswith(("-", "/")):
+            continue
+        name = a.lstrip("-/").lower()
+        if name in ("e", "ec") or (name.startswith("en") and "encodedcommand".startswith(name)):
+            try:
+                code = base64.b64decode(args[j + 1], validate=True).decode("utf-16-le")
+            except Exception:
+                raise Blocked("pwsh -EncodedCommand ilegible")
+            yield from segments(code, depth + 1)
+            return
+        if name and "command".startswith(name):
+            body = " ".join(args[j + 1:])
+            if body.strip() in ("", "-"):
+                raise Blocked("pwsh que lee órdenes de stdin no se puede revisar")
+            yield from segments(body, depth + 1)
+            return
+    if piped and not any(a.lower().lstrip("-/").startswith("f") for a in args):
+        raise Blocked("pwsh que lee órdenes de un pipe no se puede revisar")
+
+
+def env_injection(toks):
+    for k, t in enumerate(toks):
+        if GIT_ENV.match(t) and ("=" in t or (k and toks[0].lower() in EXPORTS)):
+            return f"{t.split('=', 1)[0]} en el entorno puede redefinir git"
+    return None
+
+
+def git_problem(toks):
+    for i, t in enumerate(toks):
+        if basename(t) not in ("git", "git.exe"):
             continue
         j = i + 1
         while j < len(toks) and toks[j].startswith("-"):  # opciones globales: -C dir, -c k=v, --no-pager...
-            j += 2 if toks[j] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
-        if j >= len(toks) or toks[j] != "push":
+            opt = toks[j]
+            if opt in ("-c", "--config-env") and j + 1 < len(toks):
+                key = toks[j + 1].split("=", 1)[0]
+                if GIT_KEYS.match(key):
+                    return f"git {opt} {key} puede redefinir push"
+            elif opt.startswith("--config-env="):
+                key = opt.split("=", 2)[1]
+                if GIT_KEYS.match(key):
+                    return f"git --config-env {key} puede redefinir push"
+            j += 2 if opt in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env") else 1
+        if j >= len(toks):
             continue
-        for a in toks[j + 1:]:
-            if a.startswith("--force") or a == "--mirror" or a == "--delete":
-                return True
-            if re.fullmatch(r"-[a-zA-Z]*[fd][a-zA-Z]*", a):
-                return True
-            if a.startswith("+") or re.match(r"^:[^:]", a):  # +refspec (force) o :rama (borrado remoto)
-                return True
-    return False
+        sub, args = toks[j], toks[j + 1:]
+        if sub == "push":
+            for a in args:
+                if a.startswith("--force") or a in ("--mirror", "--delete"):
+                    return "force push / borrado remoto"
+                if re.fullmatch(r"-[a-zA-Z]*[fd][a-zA-Z]*", a):
+                    return "force push / borrado remoto"
+                if a.startswith("+") or re.match(r"^:[^:]", a):  # +refspec (force) o :rama (borrado remoto)
+                    return "force push / borrado remoto"
+            if any(basename(x) == "xargs" for x in toks[:i]):
+                return "git push con argumentos de xargs no se puede revisar"
+        elif sub == "config":
+            key = config_key(args)
+            if key and GIT_KEYS.match(key):
+                return f"git config {key} puede redefinir push"
+    return None
 
-try:
-    cmd = json.load(sys.stdin).get("tool_input", {}).get("command", "") or ""
-except Exception:
-    sys.exit(0)
-if any(is_force_push(t) for t in segments(cmd)):
-    print("Force push / borrado remoto bloqueado por ~/.claude/hooks/block-force-push. "
+
+def config_key(args):
+    # Clave que escribe git config, o None si solo lee. Sintaxis nueva (set/unset...) y antigua.
+    if any(a in CONFIG_READ or a.startswith("--get") for a in args):
+        return None
+    new = bool(args) and args[0] in ("set", "unset", "add", "replace-all", "unset-all", "rename-section",
+                                     "remove-section")
+    positional, k = [], 1 if new else 0
+    while k < len(args):
+        a = args[k]
+        if a in CONFIG_VALUED:
+            k += 2
+            continue
+        if not a.startswith("-"):
+            positional.append(a)
+        k += 1
+    writes = new or len(positional) > 1 or any(
+        a in ("--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section")
+        for a in args)
+    return positional[0] if writes and positional else None
+
+
+def problem(cmd):
+    for toks, _piped in segments(cmd):
+        found = env_injection(toks) or git_problem(toks)
+        if found:
+            return found
+    return None
+
+
+def block(reason):
+    print(f"{reason}: bloqueado por ~/.claude/hooks/block-force-push. "
           "Pide al usuario que lo ejecute él con '! git push ...'.", file=sys.stderr)
     sys.exit(2)
+
+
+try:
+    h = json.loads(sys.stdin.read())
+    if not isinstance(h, dict):
+        raise ValueError("no es un objeto JSON")
+    inp = h.get("tool_input")
+    inp = {} if inp is None else inp
+    if not isinstance(inp, dict):
+        raise ValueError("tool_input no es un objeto")
+    cmd = inp.get("command")
+    if not isinstance(cmd, str) and cmd is not None:
+        raise ValueError("command no es texto")
+    found = problem(cmd or "")
+except Blocked as e:
+    found = str(e)
+except Exception:
+    block("entrada ilegible o error interno (falla cerrado, ADR 0013)")
+if found:
+    block(found)
 sys.exit(0)

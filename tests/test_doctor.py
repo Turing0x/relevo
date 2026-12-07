@@ -217,6 +217,17 @@ class BrokenInstallTests(DoctorCase):
         self.write_settings(settings)
         self.assertEqual(self.assert_fails("hooks:registered")["details"], ["PreToolUse (Read) → guard-secrets"])
 
+    def test_guard_workers_matcher_must_cover_the_write_tools(self) -> None:
+        settings = self.settings()
+        for group in settings["hooks"]["PreToolUse"]:
+            if group["matcher"] == "Write|Edit|MultiEdit|NotebookEdit|Bash":
+                group["matcher"] = "Write|Edit|Bash"
+        self.write_settings(settings)
+        self.assertEqual(
+            self.assert_fails("hooks:registered")["details"],
+            ["PreToolUse (MultiEdit) → guard-workers", "PreToolUse (NotebookEdit) → guard-workers"],
+        )
+
     def test_hook_registered_for_another_path_does_not_count(self) -> None:
         settings = self.settings()
         settings["hooks"]["SubagentStop"][0]["hooks"][0]["command"] = "/elsewhere/orch-telemetry"

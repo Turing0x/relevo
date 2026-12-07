@@ -23,7 +23,7 @@ Texto de ≤12 líneas (`~/.claude/agents/Explore.md:13-16`): `Conclusión`, `Ev
 ## Tools y permisos
 `Read`, `Grep`, `Glob`, `Bash` (`~/.claude/agents/Explore.md:7`).
 
-**Destructivo posible:** con `Bash` puede escribir o borrar. La prohibición (`:10`) es solo de prompt. Lo mitigan los permisos `ask` de `rm -r`, `git clean` y otros, y el hook `guard-secrets` para secretos (`~/.claude/settings.json`, `~/.claude/hooks/guard-secrets`).
+**Destructivo posible:** con `Bash` puede escribir o borrar. El hook `guard-workers` bloquea las escrituras que reconoce fuera de un temporal (redirecciones, `tee`, `sed -i`, `rm`, `git stash`…; no intérpretes ni scripts, [ADR 0013](../decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)). Lo mitigan además los permisos `ask` de `rm -r`, `git clean` y otros, y el hook `guard-secrets` para secretos (`~/.claude/settings.json`, `~/.claude/hooks/guard-workers`, `~/.claude/hooks/guard-secrets`).
 
 ## Por qué este modelo
 Búsqueda de alto volumen y bajo razonamiento: haiku es el más barato y aísla el ruido del contexto del router. Ver [../decisions/0002-modelo-por-rol.md](../decisions/0002-modelo-por-rol.md).

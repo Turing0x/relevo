@@ -15,3 +15,4 @@ Hook PreToolUse sobre Bash, Grep y Read que devuelve `permissionDecision: "ask"`
 ## Consecuencias
 - Defensa en profundidad, no sandbox. No detecta un grep recursivo sobre un directorio, la carga implícita (dotenv, printenv), la ofuscación ni la herramienta Glob (`guard-secrets:5-6`).
 - Ante una excepción interna, el hook sale con 0 y no pide nada (fail-open, `guard-secrets:73-74`).
+- Actualización (ADR 0013): falla cerrado; ante una entrada ilegible o un error interno pide confirmación, y revisa más formas de ejecutar órdenes ([0013-hooks-cerrados-y-workers-de-solo-lectura.md](0013-hooks-cerrados-y-workers-de-solo-lectura.md)).

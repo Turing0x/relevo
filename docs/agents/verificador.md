@@ -42,7 +42,7 @@ Schema: [../contracts/verificador-output.schema.json](../contracts/verificador-o
 ## Tools y permisos
 `Read`, `Grep`, `Glob`, `Bash` (`~/.claude/agents/verificador.md:7`). Sin `Edit`, `Write` ni `Agent`.
 
-**Destructivo posible:** con `Bash` puede escribir o borrar. La prohibición de editar (`:12`) es solo de prompt.
+**Destructivo posible:** con `Bash` puede escribir o borrar. El hook `guard-workers` bloquea las escrituras que reconoce fuera de un temporal fuera del proyecto (redirecciones, `tee`, `sed -i`, `rm`, `git stash`, `git checkout`…); no detecta intérpretes, scripts ni lo que escriban los tests ([ADR 0013](../decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)). Para reproducir en base sigue valiendo `git archive <base_commit> | tar -x -C "$d"` con `d=$(mktemp -d)`.
 
 ## Por qué este modelo
 Opus con contexto limpio: la independencia viene del contexto, no del cambio de modelo; effort medium en todos los niveles ([../decisions/0012-verificacion-por-niveles.md](../decisions/0012-verificacion-por-niveles.md)). Ver [../decisions/0004-verificacion-dos-gates.md](../decisions/0004-verificacion-dos-gates.md).

@@ -55,7 +55,7 @@ Salida: reporte corto (ESTADO, VEREDICTO o JSON según agente). Detalle largo �
 
 ## 6. Acciones sensibles (aprobación humana obligatoria)
 git push/force/reset --hard/branch -D, deploy/publicar, migraciones y SQL destructivo/escritura en prod, borrado recursivo, leer o tocar .env/secretos/credenciales, instalar/actualizar dependencias (incluye npx/dlx), cambios IAM/infra/DNS, enviar mensajes/emails/posts/invitaciones externas, pagos/compras.
-Refuerzo duro en `~/.claude/settings.json` (permissions.ask/deny + hooks `block-force-push` y `guard-secrets`): no depender solo de esta política.
+Refuerzo duro en `~/.claude/settings.json` (permissions.ask/deny + hooks `block-force-push`, `guard-secrets` y `guard-workers`): no depender solo de esta política.
 
 ## 6bis. Lista de alto riesgo (misma numeración en `agents/clasificador.md`)
 1. Datos o efectos irreversibles: migraciones/DB, borrado o cambio de datos guardados, formato persistido, borrado masivo, pagos, envío de mensajes/posts.
