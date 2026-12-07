@@ -9,8 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - Hooks: the PreToolUse hooks now fail closed (ADR 0013). On unreadable input or an internal error, `block-force-push` blocks and `guard-secrets` asks, instead of letting the call through. Detection cases taken from `atta/spine/guard.py` (github.com/esneyder/atta, MIT).
-- `block-force-push` also blocks `eval` with a quoted argument, here-strings, `pwsh -Command`/`-EncodedCommand` (decoded), `cmd /c`, `git -c`/`--config-env` and `git config` writes of `alias.*`, `remote.*`, `url.*`, `include*` or `core.hooksPath`, `GIT_CONFIG*`/`GIT_ALIAS*` in the environment, a shell or `pwsh` that reads its commands from a pipe or stdin (`curl … | sh`), and `git push` fed by `xargs`. Shells only count in command position (`cat a | grep sh` passes). The git alias and quoted `eval` gaps are closed.
-- `guard-secrets` inspects the same forms for secrets (including the values of `git -c` and `GIT_CONFIG*`) and asks when it cannot see what runs.
+- `block-force-push` also blocks `eval` with a quoted argument, here-strings, `pwsh -Command`/`-EncodedCommand` (decoded), `cmd /c`, `git -c`/`--config-env` and `git config` writes of `alias.*`, `remote.*`, `url.*`, `include*` or `core.hooksPath`, `GIT_CONFIG*`/`GIT_ALIAS*` in the environment, a shell or `pwsh` that reads its commands from a pipe or stdin (`curl … | sh`), `xargs` feeding a shell, `eval`, `pwsh`, `cmd` or `git` with no visible subcommand, and `git push` fed by `xargs`. Only `$env:` is case-insensitive for `GIT_CONFIG*`/`GIT_ALIAS*`. Shells only count in command position (`cat a | grep sh` passes). The git alias and quoted `eval` gaps are closed.
+- `guard-secrets` inspects the same forms for secrets (including the values of `git -c`, `GIT_CONFIG*` and each quoted value of `GIT_CONFIG_PARAMETERS`) and asks when it cannot see what runs, `xargs` into a shell included.
 
 ### Added
 

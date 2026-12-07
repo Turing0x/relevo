@@ -97,6 +97,39 @@ BASH_DENIED = [
     'd=$(mktemp -d); echo x > "$d/../../x"',
     "echo 'unterminated",
     "for f in *.py; do rm $f; done",
+    # cd - and $OLDPWD go back to an unknown directory.
+    "cd /tmp && cd - && echo x > y",
+    "d=$(mktemp -d); cd $d; cd -; touch y",
+    'cd "$OLDPWD"; touch y',
+    "cd /tmp; cd ~-; touch y",
+    "cd /tmp; pushd +1; touch y",
+    "echo x | xargs python3 -c",
+    "echo x | xargs busybox rm",
+    # xargs feeding a shell, eval, pwsh, cmd or git with no visible subcommand.
+    "echo 'rm x' | xargs -I{} sh -c '{}'",
+    "ls | xargs bash",
+    "ls | xargs eval",
+    "ls | xargs pwsh -Command",
+    "echo stash | xargs git",
+    "echo a | xargs -I{} git {}",
+    "ls | xargs cp -t .",
+    "ls | xargs find",
+    # Command substitution in an unquoted heredoc body runs.
+    "cat <<EOF\n$(rm README.md)\nEOF",
+    "cat <<EOF\n`touch a`\nEOF",
+    # A mktemp variable changed later, or TMPDIR changed in the command, is no longer trusted.
+    'd=$(mktemp -d); d+=/../..; echo x > "$d/README.md"',
+    'd=$(mktemp -d); read d < f; echo x > "$d/a"',
+    'd=$(mktemp -d); printf -v d .; echo x > "$d/a"',
+    'd=$(mktemp -d); for d in .; do echo x > "$d/a"; done',
+    'd=$(mktemp -d); mapfile d < f; echo x > "$d/a"',
+    'TMPDIR=.; d=$(mktemp -d); echo x > "$d/a"',
+    "export TMPDIR=.; echo x > $TMPDIR/a",
+    "TMPDIR=. ; cd $(mktemp -d) && touch a",
+    # git writes through GIT_DIR / GIT_WORK_TREE or --output.
+    "cd $(mktemp -d); GIT_DIR=$CLAUDE_X/.git git checkout .",
+    "git diff --output=x.diff",
+    "git apply --stat --apply fix.patch",
 ]
 
 BASH_ALLOWED = [
@@ -137,6 +170,17 @@ BASH_ALLOWED = [
     "cat a | grep sh",
     "pwsh -Command Get-ChildItem",
     "mktemp -d",
+    "cat <<'EOF'\n$(rm README.md)\nEOF",
+    "ls | xargs grep x",
+    "ls | xargs git log -1",
+    "git log --output=/tmp/relevo-x.log",
+    "git --git-dir=.git log",
+    "git --work-tree=. status",
+    "cd $(mktemp -d) && touch a",
+    "cd /tmp && touch relevo-y",
+    "git clone . $(mktemp -d)/c",
+    "git apply --check fix.patch",
+    "git apply --stat fix.patch",
 ]
 
 READONLY = ("verificador", "Explore", "clasificador")
@@ -197,6 +241,11 @@ class BashTests(GuardWorkersCase):
                 self.assert_denied(result)
                 self.assertIn(agent, result.stderr)
                 self.assertIn("mktemp -d", result.stderr)
+
+    def test_git_dir_environment_pointing_at_the_repository_is_denied(self) -> None:
+        command = f"cd $(mktemp -d); GIT_DIR={self.repo}/.git GIT_WORK_TREE={self.repo} git checkout ."
+        self.assert_denied(self.call("Bash", {"command": command}))
+        self.assert_allowed(self.call("Bash", {"command": f"GIT_DIR={self.repo}/.git git log -1"}))
 
     def test_other_sessions_are_not_affected(self) -> None:
         for agent in (None, "implementador", "rapido", "arquitecto", "general-purpose", ""):

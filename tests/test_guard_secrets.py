@@ -43,6 +43,8 @@ BASH_ASK = [
     "pwsh -EncodedCommand RwBlAHQALQBDAG8AbgB0AGUAbgB0ACAALgBlAG4AdgA=",
     'pwsh -Command "Get-Content .env"',
     "cmd /c type .env",
+    "GIT_CONFIG_PARAMETERS=\"'alias.x=!cat .env'\" git x",
+    "GIT_CONFIG_PARAMETERS=\"'core.pager=cat' 'alias.y=!cat .env'\" git y",
 ]
 
 # Calls whose commands cannot be seen: guard-secrets asks for the human's OK.
@@ -53,6 +55,10 @@ BASH_OPAQUE = [
     "bash < script.sh",
     "cat x.ps1 | pwsh",
     "pwsh -EncodedCommand not-base64!",
+    "echo 'cat .env' | xargs -I{} sh -c '{}'",
+    "ls | xargs eval",
+    "ls | xargs pwsh -Command",
+    'echo "-c alias.x=!cat\\ .env x" | xargs git',
 ]
 
 BASH_QUIET = [
@@ -71,6 +77,8 @@ BASH_QUIET = [
     "ls | sh -c 'cat'",
     'eval "ls"',
     "pwsh -Command Get-ChildItem",
+    "ls | xargs grep x",
+    "ls | xargs git log",
 ]
 
 READ_ASK = ["/x/.env", "/home/u/.ssh/id_ed25519", "/x/credentials.json", "/x/key.pem"]

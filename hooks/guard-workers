@@ -34,6 +34,7 @@ GIT_READ = ("status", "diff", "log", "show", "blame", "annotate", "rev-parse", "
             "check-ignore", "check-attr", "diff-tree", "diff-files", "diff-index", "range-diff", "verify-commit",
             "verify-tag", "fsck", "archive")
 MAX_DEPTH = 8
+INTERP = ("python", "python3", "node", "deno", "bun", "ruby", "perl", "php", "lua", "Rscript", "osascript")
 
 
 class Denied(Exception):
@@ -245,6 +246,8 @@ class Ctx:
         self.temps = temp_roots(self.home)
         self.cwd = os.path.realpath(h.get("cwd") or os.getcwd())
         self.tempvars = {}
+        self.tmpdir_tainted = False
+        self.gitenv = []
 
     def allowed_abs(self, path):
         real = os.path.realpath(path)
@@ -264,12 +267,15 @@ def resolve(word, cwd, ctx):
     # Ruta absoluta de un destino, ("temp",) si cae en un temporal conocido por variable, o None si no se sabe.
     if NULLS.match(word):
         return ("null",)
+    m = re.match(r"^(?:\$\(\s*mktemp\b([^()`$]*)\)|`\s*mktemp\b([^`$]*)`)(.*)$", word, re.S)
+    if m and (m.group(3) == "" or m.group(3).startswith("/")) and safe_rest(m.group(3)):
+        return ("temp",) if safe_mktemp(m.group(1) or m.group(2) or "", ctx) else None
     m = re.match(r"^\$\{?([A-Za-z_]\w*)\}?(.*)$", word, re.S)
     if m and (m.group(2) == "" or m.group(2).startswith("/")) and safe_rest(m.group(2)):
         name = m.group(1)
         if name in ctx.tempvars and ctx.tempvars[name]:
             return ("temp",)
-        if name in ("TMPDIR", "TMP", "TEMP") and os.path.isabs(os.environ.get(name, "")):
+        if name in ("TMPDIR", "TMP", "TEMP") and not ctx.tmpdir_tainted and os.path.isabs(os.environ.get(name, "")):
             return os.path.join(os.environ[name], m.group(2).lstrip("/"))
         return None
     if "$" in word or "`" in word:
@@ -317,26 +323,46 @@ def segments(toks):
         yield seg, piped, ""
 
 
-def mktemp_vars(cmd):
-    # Variables asignadas una sola vez con $(mktemp ...) o `mktemp ...` sin -p/--tmpdir=ruta ni plantilla con /.
-    out = {}
-    for m in re.finditer(r"(?<![\w$])([A-Za-z_]\w*)=", cmd):
-        out.setdefault(m.group(1), 0)
-        out[m.group(1)] += 1
+TEMP_VARS = ("TMPDIR", "TMP", "TEMP")
+
+
+def safe_mktemp(args, ctx):
+    # mktemp sin -p/--tmpdir=ruta ni plantilla con ruta, y sin TMPDIR/TMP/TEMP cambiados en la orden.
+    return not ctx.tmpdir_tainted and all(
+        re.fullmatch(r"-[dqtu]+|--directory|--quiet|--dry-run|--tmpdir|[\w.-]*X{3,}[\w.]*", a) for a in args.split())
+
+
+def reassigned(cmd):
+    # Nombres que la orden asigna o modifica: name=, name+=, for name, read/mapfile/readarray, printf -v, unset.
+    names = [m.group(1) for m in re.finditer(r"(?<![\w$])([A-Za-z_]\w*)\+?=", cmd)]
+    names += re.findall(r"\bfor\s+([A-Za-z_]\w*)", cmd)
+    names += re.findall(r"\bprintf\s+(?:-\S+\s+)*-v\s*([A-Za-z_]\w*)", cmd)
+    for m in re.finditer(r"\b(?:read|mapfile|readarray|unset|getopts)\b([^;&|\n)]*)", cmd):
+        names += re.findall(r"(?<![-\w$])([A-Za-z_]\w*)", m.group(1))
+    return names
+
+
+def mktemp_vars(cmd, ctx):
+    # Variables asignadas una sola vez con $(mktemp ...) o `mktemp ...` seguro y que nada más modifica.
+    names = reassigned(cmd)
+    ctx.tmpdir_tainted = any(n in TEMP_VARS for n in names)
     trusted = {}
     for m in re.finditer(r"(?<![\w$])([A-Za-z_]\w*)=\"?(?:\$\(\s*mktemp\b([^)]*)\)|`\s*mktemp\b([^`]*)`)", cmd):
-        args = (m.group(2) or m.group(3) or "").split()
-        ok = out.get(m.group(1)) == 1 and all(
-            re.fullmatch(r"-[dqtu]+|--directory|--quiet|--dry-run|--tmpdir|[\w.-]*X{3,}[\w.]*", a) for a in args)
-        trusted[m.group(1)] = ok
+        trusted[m.group(1)] = names.count(m.group(1)) == 1 and safe_mktemp(m.group(2) or m.group(3) or "", ctx)
     return trusted
+
+
+def git_env(cmd):
+    # Valores de GIT_DIR / GIT_WORK_TREE asignados en la orden (prefijo, export, env).
+    return [m.group(2) for m in re.finditer(r"(?<![\w$])(GIT_DIR|GIT_WORK_TREE)=(\"[^\"]*\"|'[^']*'|\S*)", cmd)]
 
 
 def check_command(cmd, ctx, cwd, depth=0):
     if depth > MAX_DEPTH:
         raise Denied("anidamiento demasiado profundo")
     if depth == 0:
-        ctx.tempvars = mktemp_vars(cmd)
+        ctx.tempvars = mktemp_vars(cmd, ctx)
+        ctx.gitenv = [v.strip("'\"") for v in git_env(cmd)]
     for seg, piped, after in segments(lex(cmd)):
         cwd = check_segment(seg, piped, ctx, cwd, depth)
         if after == ")":
@@ -354,6 +380,9 @@ def check_segment(seg, piped, ctx, cwd, depth):
                 check_command(sub, ctx, cwd, depth + 1)
             words.append(t[1])
         elif t[0] == "heredoc":
+            if not t[2]:  # delimitador sin comillas: el shell expande $(...) y `...` del cuerpo
+                for sub in substitutions(t[1]):
+                    check_command(sub, ctx, cwd, depth + 1)
             heredocs.append(t)
         elif t[0] == "op":
             nxt = seg[k + 1] if k + 1 < len(seg) and seg[k + 1][0] == "word" else None
@@ -444,14 +473,21 @@ def check_words(words, piped, stdin_redirect, heredocs, ctx, cwd, depth):
 
     if name in ("cd", "pushd"):
         dest = operands(args)
-        if not dest:
-            return None
+        if not dest or dest[0] in ("-", "~-", "~+") or dest[0].startswith(("~-/", "~+/")) \
+                or re.fullmatch(r"[+-]\d+", dest[0]):
+            return None  # cd sin argumentos, cd -, ~- o pushd +N: no se sabe a dónde vuelve
         r = resolve(dest[0], cwd, ctx)
         if r in (("temp",), ("null",)):
             return ("temp",)
         return os.path.realpath(r) if isinstance(r, str) else None
     if name == "popd":
         return None
+    if xargs and (name in SHELLS or name in ("eval", "cmd", "cmd.exe") or name.lower() in PWSH):
+        raise Denied(f"xargs {name}: no se pueden revisar las órdenes que recibe")
+    if xargs and (name == "busybox" or re.sub(r"[\d.]+$", "", name) in INTERP):
+        raise Denied(f"xargs {name}: no se puede revisar lo que ejecuta")
+    if xargs and name == "find":
+        raise Denied("xargs find: no se pueden comprobar las rutas ni las acciones que recibe")
     if name == "eval":
         return check_command(" ".join(args), ctx, cwd, depth + 1)
     if name in SHELLS:
@@ -468,11 +504,13 @@ def check_words(words, piped, stdin_redirect, heredocs, ctx, cwd, depth):
         find(args, ctx, cwd, depth)
         return cwd
     if name == "git":
-        git(args, ctx, cwd)
+        git(args, ctx, cwd, xargs)
         return cwd
     every = {"rm", "rmdir", "unlink", "touch", "mkdir", "shred", "mv", "tee", "truncate", "gzip", "gunzip", "bzip2",
              "xz", "unxz", "zstd"}
-    if xargs and (name in every or name in ("sed", "perl", "ruby", "chmod", "chown", "chgrp")):
+    if xargs and (name in every or name in ("sed", "perl", "ruby", "chmod", "chown", "chgrp", "cp", "install", "ln",
+                                            "rsync", "scp", "dd", "tar", "unzip", "patch", "curl", "wget",
+                                            "mktemp", "find")):
         raise Denied(f"xargs {name}: no se pueden comprobar los archivos que recibe")
     if name in every:
         targets(operands(args, ("-s", "--size", "-m", "--mode", "--suffix", "-S")))
@@ -606,20 +644,24 @@ def find(args, ctx, cwd, depth):
             check_target(args[k + 1], cwd, ctx, f"find {a}")
 
 
-def git(args, ctx, cwd):
-    j, gitdir = 0, cwd
+def git(args, ctx, cwd, xargs=False):
+    j, gitdir, dirs = 0, cwd, []
     while j < len(args) and args[j].startswith("-"):
         a = args[j]
         if a == "-C" and j + 1 < len(args):
             r = resolve(args[j + 1], gitdir, ctx)
             gitdir = r if r == ("temp",) else (os.path.realpath(r) if isinstance(r, str) else None)
         elif a.startswith(("--git-dir", "--work-tree")):
-            value = a.split("=", 1)[1] if "=" in a else (args[j + 1] if j + 1 < len(args) else "")
-            check_target(value, cwd, ctx, "git " + a.split("=", 1)[0])
+            dirs.append((a.split("=", 1)[0], a.split("=", 1)[1] if "=" in a else (args[j + 1] if j + 1 < len(args) else "")))
         j += 2 if a in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env") else 1
-    if j >= len(args):
+    if j >= len(args) or (xargs and not re.fullmatch(r"[a-z][a-z-]*", args[j])):
+        if xargs:
+            raise Denied("xargs git: no se ve el subcomando")
         return
     sub, rest = args[j], args[j + 1:]
+    out = option_value(rest, [], ["--output"])
+    if out is not None and sub not in ("archive", "format-patch"):
+        check_target(out, gitdir, ctx, f"git {sub} --output")
     if sub == "archive":
         out = option_value(rest, ["-o"], ["--output"])
         if out is not None:
@@ -631,6 +673,11 @@ def git(args, ctx, cwd):
         return
     if sub in GIT_READ or git_read_only(sub, rest):
         return
+    # Subcomando que escribe: el repo que toca viene de --git-dir/--work-tree, GIT_DIR/GIT_WORK_TREE o el cwd.
+    for opt, value in dirs:
+        check_target(value, cwd, ctx, "git " + opt)
+    for value in ctx.gitenv:
+        check_target(value, cwd, ctx, "git con GIT_DIR/GIT_WORK_TREE")
     if sub in ("clone", "init"):
         ops = operands(rest, ("-b", "--branch", "-o", "--origin", "--depth", "--template", "--separate-git-dir",
                               "-c", "--config", "--reference", "-u", "--upload-pack", "--filter"))
@@ -655,6 +702,8 @@ def git_read_only(sub, rest):
         return not ops or bool({"-l", "--list", "-n", "--contains", "--points-at"} & {f.split("=", 1)[0] for f in flags})
     if sub in ("stash", "worktree", "notes", "submodule", "bisect", "sparse-checkout"):
         return bool(rest) and rest[0] in ("list", "show", "status", "log", "summary")
+    if sub == "apply":
+        return "--apply" not in rest and any(a in ("--check", "--stat", "--numstat", "--summary") for a in rest)
     if sub == "remote":
         return not rest or rest[0] in ("-v", "--verbose", "show", "get-url")
     if sub == "reflog":

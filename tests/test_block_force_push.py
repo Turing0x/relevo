@@ -75,6 +75,13 @@ BLOCKED = [
     "cat x.ps1 | pwsh",
     "cmd /c git push -f",
     "echo -f | xargs git push",
+    # xargs feeding a shell, eval, pwsh, cmd or git with no visible subcommand.
+    "echo 'git push -f' | xargs -I{} sh -c '{}'",
+    "echo 'git push -f' | xargs bash -c",
+    "echo 'git push -f' | xargs eval",
+    "echo 'git push -f' | xargs pwsh -Command",
+    "echo 'push --force' | xargs git",
+    "echo 'push -f' | xargs -I{} git {}",
 ]
 
 ALLOWED = [
@@ -106,6 +113,8 @@ ALLOWED = [
     'eval "git status"',
     "git status | head -3",
     "echo hi | xargs echo",
+    "ls | xargs git log -1",
+    "git_config_note=1 git status",
 ]
 
 

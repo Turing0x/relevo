@@ -13,7 +13,8 @@ PWSH = ("pwsh", "powershell", "pwsh.exe", "powershell.exe")
 CMD = ("cmd", "cmd.exe")
 # Claves de git que pueden convertir un push normal en uno forzado o redirigirlo.
 GIT_KEYS = re.compile(r"(alias|remote|url|include|includeif)\.|core\.hookspath$", re.I)
-GIT_ENV = re.compile(r"^(\$env:)?GIT_(CONFIG|ALIAS)\w*(=|$)", re.I)
+# Solo $env: (PowerShell) ignora mayúsculas; en sh las variables distinguen mayúsculas.
+GIT_ENV = re.compile(r"^(?:(?i:\$env:)GIT_(?:CONFIG|ALIAS)\w*|GIT_(?:CONFIG|ALIAS)\w*)(=|$)")
 EXPORTS = ("export", "declare", "typeset", "readonly", "local", "env", "set", "setenv")
 # Opciones de git config que no escriben; con ellas, la clave no se cambia.
 CONFIG_READ = ("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "--show-origin",
@@ -91,6 +92,9 @@ def nested(toks, piped, depth):
     if k is None:
         return
     base, rest = basename(toks[k]), toks[k + 1:]
+    if any(basename(x) == "xargs" for x in toks[:k]) and (base in SHELLS or base in PWSH or base in CMD
+                                                          or base == "eval"):
+        raise Blocked(f"xargs {base}: no se pueden revisar las órdenes que recibe")
     if base == "eval" and rest:
         yield from segments(" ".join(rest), depth + 1)
     elif base in SHELLS:
@@ -174,6 +178,9 @@ def git_problem(toks):
                 if GIT_KEYS.match(key):
                     return f"git --config-env {key} puede redefinir push"
             j += 2 if opt in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env") else 1
+        under_xargs = any(basename(x) == "xargs" for x in toks[:i])
+        if under_xargs and (j >= len(toks) or not re.fullmatch(r"[a-z][a-z-]*", toks[j])):
+            return "xargs git sin subcomando visible no se puede revisar"
         if j >= len(toks):
             continue
         sub, args = toks[j], toks[j + 1:]
@@ -185,7 +192,7 @@ def git_problem(toks):
                     return "force push / borrado remoto"
                 if a.startswith("+") or re.match(r"^:[^:]", a):  # +refspec (force) o :rama (borrado remoto)
                     return "force push / borrado remoto"
-            if any(basename(x) == "xargs" for x in toks[:i]):
+            if under_xargs:
                 return "git push con argumentos de xargs no se puede revisar"
         elif sub == "config":
             key = config_key(args)
