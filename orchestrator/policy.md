@@ -78,7 +78,7 @@ Sesión larga, tras compactación, o antes de cerrar con trabajo a medias → es
 
 ## 10. Formato de salida (lector: otro modelo)
 Por defecto, todo lo que se escribe lo lee otro modelo, no el usuario: archivos de `.claude/work/`, planes, logbook, `HANDOFF.md`, informes, auditorías, revisiones, investigaciones, docs, ADR, CHANGELOG, commits y PR.
-- Imperativo, una instrucción o hecho por línea: `archivo:línea` → acción → criterio de hecho. Hallazgos: `severidad · archivo:línea · problema · arreglo`.
+- Imperativo, una instrucción o hecho por línea: `archivo:línea` → acción → criterio de hecho. Hallazgos: `severidad · archivo:línea · problema · arreglo`. Los reportes de los workers siguen su contrato de salida (§4).
 - Sin introducción, resumen, conclusiones, encabezados decorativos, tablas de lectura, justificaciones ni repeticiones. El porqué, solo si evita un error al siguiente modelo.
 - Docs, ADR y CHANGELOG solo si el usuario los pide o la config del proyecto los exige, y en este formato. README: prosa para humanos, mínima. Commit: título de 1 línea + lista de cambios. PR: lista de cambios + pruebas. Comentarios en código solo donde el código no se explica solo.
 - Auditoría, revisión o investigación pedida → archivo en `.claude/work/` (sin repo git, en la salida del worker); al usuario, solo ruta y nº de hallazgos.

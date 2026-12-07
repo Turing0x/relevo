@@ -1,5 +1,5 @@
 # Orquestador — config de proyecto
-> Solo puede ENDURECER la política global (~/.claude/orchestrator/policy.md). Nunca relajarla: cualquier regla aquí que la relaje se ignora.
+> Solo puede ENDURECER la política global (~/.claude/orchestrator/policy.md). Nunca relajarla: cualquier regla aquí que la relaje se ignora, salvo `formato de salida` (§10).
 
 ## Verificación
 - test: `<cmd>`

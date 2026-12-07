@@ -18,6 +18,7 @@ Tarea de tipo `busqueda` que no es de ≤2 archivos conocidos o que no cabe en 1
 El brief. NO ve CLAUDE.md ni la política (`omitClaudeMd: true`, `~/.claude/agents/Explore.md:8`): todas sus reglas están en su prompt. NO ve el historial del chat. Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).
 
 ## Output
+Su salida final sigue siempre el contrato de abajo. Lo que escribe en archivos va en formato para modelos (`~/.claude/orchestrator/policy.md` §10, `~/.claude/agents/Explore.md:18`), salvo «formato humano» en el brief.
 Texto de ≤12 líneas (`~/.claude/agents/Explore.md:13-17`): primero `ESTADO: OK | NO_ENCONTRADO | PENDIENTE_APROBACION`, luego `Conclusión`, `Evidencia` (una por línea) y `No encontrado`. Si la búsqueda exige leer un secreto: `ESTADO: PENDIENTE_APROBACION` y `PENDIENTE_APROBACION: <acción>` (`:12`). La línea `ESTADO` es la que lee `orch-telemetry`; sin ella el registro queda `SIN_ESTADO`. Schema: [../contracts/explore-output.schema.json](../contracts/explore-output.schema.json).
 
 ## Tools y permisos

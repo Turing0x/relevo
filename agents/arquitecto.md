@@ -17,4 +17,4 @@ Plan: `.claude/work/plan-<tarea>.md`
 Conclusión: <recomendación o causa raíz en 1-2 líneas>
 Tramos: <nº> en <k> olas — <nombres cortos>
 Riesgos: <1 línea>
-Formato (§10 de la política): lo que escribas lo lee otro modelo, salvo que el brief diga «formato humano». Imperativo, una línea por instrucción o hecho (`archivo:línea` → acción → criterio); sin introducción, resumen, conclusiones, tablas ni prosa; el porqué solo si evita un error. Docs, ADR y CHANGELOG solo si el brief los pide; README en prosa humana mínima; comentarios en código solo donde no se explica solo.
+Formato (§10 de la política): tu salida final sigue siempre el contrato de arriba. Lo que escribas en archivos lo lee otro modelo, salvo que el brief diga «formato humano»: imperativo, una línea por instrucción o hecho (`archivo:línea` → acción → criterio), sin introducción, resumen, tablas ni prosa; el porqué solo si evita un error. Docs, ADR y CHANGELOG solo si el brief los pide; README en prosa humana mínima; comentarios en código solo donde no se explica solo.

@@ -25,6 +25,7 @@ Máximo 1 llamada por tarea, incluido el replan, salvo aprobación del usuario (
 El brief; en un replan, también los hallazgos y el plan previo si existe (`~/.claude/orchestrator/policy.md:19`). Ve CLAUDE.md de usuario y de proyecto. NO ve el historial del chat. Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).
 
 ## Output
+Su salida final sigue siempre el contrato de abajo. Lo que escribe en archivos va en formato para modelos (`~/.claude/orchestrator/policy.md` §10, `~/.claude/agents/arquitecto.md:20`), salvo «formato humano» en el brief.
 Texto de ≤8 líneas (`~/.claude/agents/arquitecto.md:14-19`): `ESTADO: OK | PENDIENTE_APROBACION: <acción>`, `Plan:` (ruta), `Conclusión:`, `Tramos:`, `Riesgos:`. El contenido completo va en el archivo de plan. No tiene `ESCALAR` ni `AMPLIAR` en su contrato. Schema: [../contracts/arquitecto-output.schema.json](../contracts/arquitecto-output.schema.json).
 
 ## Tools y permisos

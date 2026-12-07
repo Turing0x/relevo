@@ -18,6 +18,7 @@ Tarea de tipo `mecanica` que no es de ≤1 archivo, ≤10 líneas y salida corta
 El brief. Ve CLAUDE.md de usuario y de proyecto (no declara `omitClaudeMd`), y por tanto la política con la instrucción para workers de `~/.claude/orchestrator/policy.md:2`. NO ve el historial del chat (`~/.claude/orchestrator/policy.md:42`). Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).
 
 ## Output
+Su salida final sigue siempre el contrato de abajo. Lo que escribe en archivos va en formato para modelos (`~/.claude/orchestrator/policy.md` §10, `~/.claude/agents/rapido.md:18`), salvo «formato humano» en el brief.
 Texto de ≤8 líneas (`~/.claude/agents/rapido.md:13-17`):
 - `ESTADO: OK | ESCALAR | PENDIENTE_APROBACION: <acción>`
 - `Resultado:` en búsqueda, `archivo:línea` más ≤1 línea; en cambio, rutas tocadas.
