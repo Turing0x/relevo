@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Policy §5.2 (ADR 0014, user decision): the `verificador` only runs for medium or high risk, docs that act as code, a project's mandatory routes touched by the diff, `arquitecto` output, replans, `revision` tasks and changes over 200 lines or 5 production files. A low-risk change up to that size goes with gate 1 alone (level 0). Mandatory routes now ask for level 1 instead of 2.
 - `maxTurns`: `arquitecto` 30 → 45 and `verificador` 25 → 35 (agents, ADR 0002 and agent cards).
 - The `verificador` no longer runs on "risk medium+ or >1 file". The router picks a level from the real diff after the deterministic gate: 0 (no reviewer), 1 (focused) or 2 (full). See ADR 0012.
 - The `verificador` receives the gate result and runs only targeted tests when it suspects something; the §5.3 router check is skipped if the router already ran that command on the same state.

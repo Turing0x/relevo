@@ -19,7 +19,7 @@ NO edita archivos, tampoco vía `Bash` (`:12`). NO verifica su propio trabajo (`
 
 ## Cuándo se invoca
 - Tras el gate determinista en verde, si el nivel es 1 o 2 (`~/.claude/orchestrator/policy.md:48-51`).
-- En rutas marcadas "verificador obligatorio" por la config de proyecto (siempre nivel 2) (`~/.claude/orchestrator/project-template.md`).
+- En rutas marcadas "verificador obligatorio" por la config de proyecto (nivel 1 como mínimo si el diff las toca) (`~/.claude/orchestrator/project-template.md`).
 - Tipo `revision` (nivel 2, sin gate 1) (`~/.claude/orchestrator/policy.md:27`).
 - En `modo: recheck` en el 2º ciclo tras `RECHAZADO` con `Causa: implementación` o dudosa; tras un replan, revisión completa (`~/.claude/orchestrator/policy.md:36`).
 

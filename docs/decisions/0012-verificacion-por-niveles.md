@@ -18,6 +18,8 @@ Rechazos en primera revisión: 38 %; en recheck: 17 %. Por líneas del diff:
 Muestra pequeña; líneas tomadas del `git diff --stat` del propio verificador. Sirve para orientar los cortes, no para probarlos.
 
 ## Decisión
+Actualización ([0014](0014-verificador-solo-en-lo-principal.md)): el nivel 0 cubre todo cambio de riesgo bajo hasta 200 líneas y 5 archivos de producción, y una ruta "verificador obligatorio" pide nivel 1, no 2.
+
 Tres niveles decididos con el diff real tras el gate 1 en verde (`~/.claude/orchestrator/policy.md:48-54`):
 - **Nivel 0, sin verificador:** riesgo final bajo y sin cambio de comportamiento, o ≤50 líneas de producción cubiertas por un test. Lo decide el router leyendo el diff y consta en §7.
 - **Nivel 1, foco:** ≤200 líneas y ≤5 archivos de producción, sin riesgo alto. Diff, criterios y llamadores directos, ~12 turnos.
