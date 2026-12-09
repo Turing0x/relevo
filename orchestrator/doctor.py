@@ -31,7 +31,8 @@ MANIFEST_REL = "orchestrator/.relevo-manifest.json"
 AGENTS = ("Explore", "arquitecto", "clasificador", "implementador", "rapido", "verificador")
 COMMANDS = ("orch-doctor", "orch-stats", "orchestrator-init")
 HOOKS = ("block-force-push", "guard-secrets", "guard-workers", "orch-resume", "orch-telemetry", "trim-test-output")
-# (event, values the matcher must cover, hook). Kept equal to templates/settings.example.json by the tests. Opt-in trim-test-output is absent.
+# (event, values the matcher must cover, hook). Kept equal to templates/settings.example.json by the tests.
+# Opt-in trim-test-output is absent.
 EXPECTED_HOOKS = (
     ("PreToolUse", ("Bash",), "block-force-push"),
     ("PreToolUse", ("Bash", "Grep", "Read"), "guard-secrets"),
