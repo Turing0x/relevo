@@ -13,7 +13,7 @@ Lee el diff real, lo contrasta con los criterios, lanza tests puntuales si sospe
 - **Precision gate.** Solo hallazgos defendibles con evidencia (`archivo:línea`, comando o salida); nada de estilo salvo que oculte un defecto. Limpio: `Hallazgos: ninguno` (`:14`).
 - **Modo recheck.** Revisa solo `recheck_findings` y marca cada uno `resuelto` o `persiste`; todo hallazgo nuevo es advertencia. `RECHAZADO` solo si persiste alguno o aparece uno de los "siempre bloqueante" (`:15`).
 
-- **Niveles.** Nivel 1 (foco): diff, criterios y llamadores directos, ~12 turnos; reproduce en base solo si sospecha que el defecto ya existía. Nivel 2 o `nivel` ausente: revisión completa. Si el diff contradice un nivel 1 revisa como nivel 2 con motivo `escalado` (`:16`). No repite la suite si el brief trae el gate 1 en verde (`:10`).
+- **Niveles.** Nivel 1 (foco): diff, criterios y llamadores directos, ~12 turnos; reproduce en base solo si sospecha que el defecto ya existía. Nivel 2 o `nivel` ausente: revisión completa. Si el diff contradice un nivel 1 revisa como nivel 2 con motivo `escalado` (`:16`). En nivel 2 o `nivel` ausente avisa además de complejidad evitable visible en el diff (trabajo repetido, sobreingeniería, código huérfano), siempre como `[advertencia]`, nunca bloqueante y sin comandos extra; no contradice el precision gate, porque sigue exigiendo evidencia (`:14`, `:16`, ADR 0018). No repite la suite si el brief trae el gate 1 en verde (`:10`).
 
 NO edita archivos, tampoco vía `Bash` (`:12`). NO verifica su propio trabajo (`:3`). NO recibe el razonamiento del implementador (`:9`; `~/.claude/orchestrator/policy.md:53`).
 
@@ -46,7 +46,7 @@ Schema: [../contracts/verificador-output.schema.json](../contracts/verificador-o
 **Destructivo posible:** con `Bash` puede escribir o borrar. El hook `guard-workers` bloquea las escrituras que reconoce fuera de un temporal fuera del proyecto (redirecciones, `tee`, `sed -i`, `rm`, `git stash`, `git checkout`…); no detecta intérpretes, scripts ni lo que escriban los tests ([ADR 0013](../decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)). Para reproducir en base sigue valiendo `git archive <base_commit> | tar -x -C "$d"` con `d=$(mktemp -d)`.
 
 ## Por qué este modelo
-Opus con contexto limpio: la independencia viene del contexto, no del cambio de modelo; effort medium en todos los niveles ([../decisions/0012-verificacion-por-niveles.md](../decisions/0012-verificacion-por-niveles.md)). Ver [../decisions/0004-verificacion-dos-gates.md](../decisions/0004-verificacion-dos-gates.md).
+Opus con contexto limpio (experimento: el nivel 1 en modo `normal` se lanza con `model: "sonnet"` y escala a opus si devuelve `Nivel: 2 (escalado)`; ver `~/.claude/orchestrator/policy.md:48`, ADR 0019): la independencia viene del contexto, no del cambio de modelo; effort medium en todos los niveles ([../decisions/0012-verificacion-por-niveles.md](../decisions/0012-verificacion-por-niveles.md)). Ver [../decisions/0004-verificacion-dos-gates.md](../decisions/0004-verificacion-dos-gates.md).
 
 ## Modos de fallo
 | Síntoma | Causa probable | Respuesta del orquestador |

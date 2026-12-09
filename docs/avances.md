@@ -1,15 +1,16 @@
 # Avances: de 0.1.0 a 0.2.0 y siguientes
 
-Registro de lo hecho tras la primera release. Recoge qué se cambió, por qué, cómo se verificó y qué queda pendiente. Las rutas son relativas a la raíz del repo; las de la instalación, absolutas desde `~/.claude/`. Última actualización: 2026-11-05.
+Registro de lo hecho tras la primera release. Recoge qué se cambió, por qué, cómo se verificó y qué queda pendiente. Las rutas son relativas a la raíz del repo; las de la instalación, absolutas desde `~/.claude/`. Última actualización: 2026-11-11.
 
 ## Resumen
 
-- Se adoptaron las 14 ideas de [Gentle AI vs relevo: qué aprender](Gentle%20AI%20vs%20relevo%20qu%C3%A9%20aprender.md). Ninguna relaja la política; todas añaden reglas o herramientas.
+- Se adoptaron las 14 ideas de una comparativa interna con gentle-ai (no versionada). Ninguna relaja la política; todas añaden reglas o herramientas.
 - El plan preveía tres releases (0.2.0, 0.3.0 y 0.4.0). Al final las tres fases salieron juntas en **0.2.0**.
 - Después de la release se llevaron al repo dos cambios que solo existían en la instalación global: el §9 "Relevo de sesión" y el modo multi-repo de `/orchestrator-init`. Están en `[Unreleased]` del [CHANGELOG](../CHANGELOG.md).
 - La instalación de `~/.claude` se reinstaló desde el repo. Ahora la gestiona el instalador y `/orch-doctor` da 9 pass, 0 warn, 0 fail.
 - 2026-10-30: `/orch-stats` mostraba la mitad de las llamadas como `SIN_ESTADO` y al `arquitecto` siempre en el tope de turnos. La causa era una carrera en `orch-telemetry`, no los agentes. Se corrigió el hook, se subieron `maxTurns` (`arquitecto` 45, `verificador` 35) y se reclasificó el log histórico (PR #15).
 - 2026-11-05: el `verificador` pasa a tres niveles según el diff real y todo worker queda con effort máximo `medium`. Por decisión del usuario, este cambio sí relaja una regla (ADR [0012](decisions/0012-verificacion-por-niveles.md)). Rama `feat/verificador-niveles`, sin commit ni PR todavía.
+- 2026-11-05: el prompt del `implementador` gana cinco reglas de calidad y el `verificador` de nivel 2 avisa de complejidad evitable solo como advertencia (ADR [0018](decisions/0018-calidad-del-implementador.md)). Rama `feat/implementador-calidad`, sin commit ni PR todavía.
 
 ## Cronología
 
@@ -34,7 +35,7 @@ Objetivo: que el riesgo se compruebe también después del cambio, que la segund
 | Idea | Qué se hizo | Dónde |
 |---|---|---|
 | 2. Línea de riesgo | Lista de alto riesgo numerada (§6bis), con la misma numeración en `clasificador`. Elementos 1-5 → riesgo alto; 6 ("ningún test detectaría una regresión") → mínimo medio. `implementador`, `rapido` y el trabajo en línea con cambios cierran con `Riesgo: <N>[,<N>] (<motivo>) \| ninguno`. Si falta la línea, riesgo mínimo medio. El riesgo final es el máximo de todo y, si sube tras el cambio, se reaplican la tabla B y §5 | `orchestrator/policy.md` §1 y §6bis, `agents/clasificador.md`, `agents/implementador.md`, `agents/rapido.md`, schemas de salida |
-| 3. Presupuesto de evidencia | `busqueda` va en línea solo si son ≤3 archivos conocidos y cabe en 1 lote de ≤3 llamadas (~10k tokens). Más de 5 búsquedas secuenciales → `Explore` | `policy.md` §2B, `routing.md` |
+| 3. Presupuesto de evidencia | `busqueda` va en línea solo si son ≤3 archivos conocidos (hoy ≤2, ADR 0016) y cabe en 1 lote de ≤3 llamadas (~10k tokens). Más de 5 búsquedas secuenciales → `Explore` | `policy.md` §2B, `routing.md` |
 | 4. Comprobación del router | §5.3: antes de §7, el router vuelve a ejecutar 1 comando reportado por un worker y abre 1 cita de `Explore`. Si no coincide, cuenta como gate en rojo o como `Explore` insuficiente | `policy.md` §5 y §7 |
 | 5. Re-verificación limitada | Tras un RECHAZADO por implementación, el 2º ciclo va en `modo: recheck` con `recheck_findings`. Un hallazgo nuevo es advertencia y no gasta ciclo. Tras un replan, la revisión es completa | `policy.md` §3, `agents/verificador.md` |
 | 6. Severidad con base | El `verificador` recibe `base_commit`. Bloqueante = causado por el cambio y no reproducible en la base (se comprueba en una copia temporal con `git archive`). Siempre bloqueantes: criterio incumplido, regresión de un fix anterior, opción explícita ignorada, salida no pedida cambiada, secretos y acción sensible sin aprobar | `agents/verificador.md`, `docs/contracts/brief.schema.json` |
@@ -72,7 +73,7 @@ Documentación: [ADR 0011](decisions/0011-doctor-y-e2e.md). En [audit-pending.md
 
 Hallazgos de comportamiento con Claude Code 2.1.312:
 - Un worker que se detiene por `maxTurns` o por un error de API no dispara `SubagentStop`, así que no deja línea en `log.jsonl`.
-- En `claude -p`, el hook asíncrono `orch-telemetry` no llega a ejecutarse.
+- En `claude -p`, el hook asíncrono `orch-telemetry` no llega a ejecutarse (con 2.1.312; con 2.1.322 sí deja línea).
 - Por eso `ARCHITECTURE.md` ya no dice que se registran todos los workers, y `/orch-stats` avisa de que `tope` se queda corto.
 
 ## Release 0.2.0 (PR #12)
@@ -84,7 +85,7 @@ Hallazgos de comportamiento con Claude Code 2.1.312:
 
 La instalación global se había hecho a mano antes de existir el instalador y tenía dos cambios propios que no estaban en el repo. Reinstalar los habría borrado, así que primero se llevaron al repo:
 
-- **§9 "Relevo de sesión"** (`orchestrator/policy.md:76-77`): en sesiones largas, tras compactar o antes de cerrar con trabajo a medias, el router sobrescribe `HANDOFF.md` (en `.claude/work/` si hay repo git; si no, en la raíz) con lo hecho, lo pendiente, archivos clave, decisiones, preguntas abiertas y el presupuesto §3 (con los contadores del logbook si existe). Una sesión nueva lo lee antes de actuar. La línea 2 de la política dice a los workers que ignoren §9. Va al final para no mover ninguna cita `policy.md:N`.
+- **§9 "Relevo de sesión"** (`orchestrator/policy.md:76-78`): en sesiones largas, tras compactar o antes de cerrar con trabajo a medias, el router sobrescribe `HANDOFF.md` (en `.claude/work/` si hay repo git; si no, en la raíz) con lo hecho, lo pendiente, archivos clave, decisiones, preguntas abiertas y el presupuesto §3 (con los contadores del logbook si existe). Una sesión nueva lo lee antes de actuar. La línea 2 de la política dice a los workers que ignoren §9. Iba al final para no mover ninguna cita `policy.md:N`; desde 0017 le sigue §10 y desde 0019 §11, que tampoco mueven ninguna.
 - **`/orchestrator-init`** (`commands/orchestrator-init.md`) detecta tres modos:
   - repo git: pasos 1-6 en la raíz git;
   - raíz multi-repo (sin git, con subcarpetas git a 1 o 2 niveles): pasos 1-6 en cada subrepo y después el paso 7 en la raíz, con `orchestrator.md`, `CLAUDE.md` y `settings.json` de raíz y rutas sensibles con prefijo `<subrepo>/`;
@@ -188,6 +189,33 @@ Petición del usuario: garantizar los verificadores solo cuando son necesarios, 
 - Recheck de esos arreglos: RECHAZADO (implementación), porque la nueva regex de `Nivel:` en `orch-telemetry` dejaba de reconocer formas en negrita. Corregida y con test.
 - Recheck final (ciclo 2 de 2): APROBADO.
 
+## Calidad del implementador (2026-11-05)
+
+- Petición: analizar el `implementador` en complejidad algorítmica, pasos innecesarios, complejidad excesiva y comentarios innecesarios.
+- `agents/implementador.md` añade cinco reglas: Simplicidad, Comentarios, Eficiencia, Pasos y Repaso final. `effort` y `maxTurns` no cambian.
+- `agents/verificador.md` (nivel 2): avisa de complejidad evitable visible en el diff como `[advertencia]`, nunca bloqueante y sin comandos extra. El precision gate sigue exigiendo evidencia.
+- Datos que lo justifican (ADR [0018](decisions/0018-calidad-del-implementador.md)): 203 de 377 ejecuciones de tests repetían un comando idéntico y 9 de 72 corridas llegaron a ≥40 turnos. En la auditoría de 15 diffs (13 cambios independientes) hubo duplicación dentro del diff en 8, sobreingeniería en 7 y código huérfano en 5. Muestra pequeña, autoría no garantizada y casi toda de effort high.
+- Citas a `agents/implementador.md` desplazadas +5 líneas y corregidas en `GLOSSARY.md`, schema de salida, ejemplos y ficha del agente.
+- Test nuevo: `ImplementerQualityTests` en `tests/test_repo_consistency.py`.
+- `verificador` nivel 2: APROBADO con 6 advertencias, corregidas después (redacción de las reglas, alcance del aviso, agujas del test y filtro de las cifras del ADR). Esas correcciones pasaron `make check`, sin recheck.
+
+## Coste por rol y contexto (2026-11-11)
+
+Rama `feat/costes`, sin commit ni PR todavía. Detalle y criterios de reversión en los ADR [0019](decisions/0019-coste-por-rol-y-contexto.md) y [0020](decisions/0020-recorte-de-salida-de-tests.md). Ninguna regla de la política se relaja: solo se añade o endurece.
+
+Salida real de `/orch-stats` nueva (30 días, precio de lista, sin thinking: infraestima): `implementador` 129 llamadas, ~105 $; `verificador` 122, ~76 $; `arquitecto` 23, ~67 $ (2,91 $ por llamada); total ~248 $. El nivel 2 del `verificador` rechaza el 35 %. El precio `cache_read` de haiku es un supuesto (`# VERIFICAR` en `orchestrator/stats.py`); `CACHE_WRITE_MULT` 2,0 (TTL 1 h).
+
+| Medida | Qué se hizo |
+|---|---|
+| Umbrales de la tabla B | `busqueda` en línea con ≤2 archivos y ~5k tokens, `Explore` tras >3 búsquedas; `mecanica` en línea con salida ≤80 líneas (sustituido por ADR 0016 al integrar con main) |
+| Experimento | `verificador` nivel 1 `normal` en sonnet, con escalado a opus y reversión a 30 días |
+| `arquitecto` | `maxTurns` 35 y esqueleto de plan temprano; sin `autoCompactWindow` |
+| Política | §9 `/rename` + `/clear`; §11 compact instructions |
+| Hook | `trim-test-output` (opt-in) recorta la salida larga de tests con el mismo exit code |
+| Medición | `/orch-stats` con `$~` y nivel × modelo; `/orch-doctor` con `claude:version` y aviso de `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`; `statusline.py` opcional |
+
+Resuelto por E2E: Claude Code evalúa los permisos sobre el comando reescrito (pide aprobación aunque `allow` cubra el original), así que `trim-test-output` es opt-in. Pendiente de comprobar (`[VERIFICAR]`): que `/compact` recibe el texto de §11.
+
 ## Cómo se trabajó
 
 - Cada fase fue en su propia rama y PR. Las fases 2 y 3 corrieron en sesiones aparte de Claude Code, cada una en su worktree.
@@ -205,9 +233,16 @@ Estado de los gates en `main` (`c8cdc7e`): 284 tests OK (10 skipped, 3 expected 
 | Copias locales | `~/.claude/orchestrator/log.jsonl.bak` y `~/.claude/orchestrator/orch-telemetry.bak` se pueden borrar cuando `/orch-stats` lleve unos días sin `SIN_ESTADO` nuevos |
 | Vigilar `SIN_ESTADO` | Si reaparece con el reintento, los 2,5 s no bastan: valorar leer el estado del payload de `SubagentStop` si Claude Code llega a incluir el handback |
 | `/orch-doctor` en raíces multi-repo | `doctor.py` da por hecho una raíz git (`gitignore:work`, `claude-md:import`) y puede avisar sin motivo en una raíz multi-repo sin git |
-| Dependabot | PR [#9](https://github.com/Turing0x/relevo/pull/9) (python-dev-tools) y [#10](https://github.com/Turing0x/relevo/pull/10) (github-actions) abiertos |
+| Dependabot | PR [#17](https://github.com/Turing0x/relevo/pull/17) (python-dev-tools, sustituye a #9) y [#10](https://github.com/Turing0x/relevo/pull/10) (github-actions) abiertos (2026-11-11) |
 | audit-pending | #5 a medias (timeout de red e interrupción por el usuario) y #7 (clasificación en línea con opus frente a `clasificador` con otro modelo), a comprobar a mano |
 | Medir | Comparar `/orch-stats` dentro de 30 días: llamadas a opus por tarea, `tope` y `SIN_ESTADO`; además rechazos por nivel del `verificador` y el efecto de effort `medium` en `arquitecto` e `implementador` |
-| Verificación por niveles | Commit y PR; reinstalar en `~/.claude` (hasta entonces sigue vigente la política antigua) |
+| Verificación por niveles | PR [#18](https://github.com/Turing0x/relevo/pull/18) abierto (`feat/verificador-niveles`, `017e502`). Ya instalado en `~/.claude` (2026-11-11 se comprobó: los archivos instalados coinciden con `297992b`) |
+| Calidad del implementador | PR [#19](https://github.com/Turing0x/relevo/pull/19) abierto (`feat/implementador-calidad`, `297992b`, apilado sobre #18). Instalado. Medir a 30 días: comandos repetidos y turnos en `log.jsonl` |
+| Coste por rol y contexto | Rama `feat/costes` apilada sobre #19, cambios sin commit. Falta: auditoría, commit, PR (merge después de #18 y #19) y reinstalar. El paso del hook a opt-in no tuvo `verificador` (ciclos 2/2 agotados): revisarlo en la auditoría. Paquete de auditoría local en `.claude/work/costes/AUDITORIA.md` |
+| `# Compact instructions` | `[VERIFICAR]` que `/compact` recibe el texto de §11 (sin E2E); si no llega, plan B del ADR 0019 |
+| Limpieza de MCP y plugins | Quitar los MCP y plugins sin uso del usuario (los de `claude.ai` y plugins instalados); medir con `/context` antes y después |
+| E2E de §11 | E2E de §11 (Compact instructions vía import) sin escribir |
+| Medir a 30 días (coste) | Experimento sonnet nivel 1 (n, `escalado`, defectos en `main`); uso de `Explore` y `rapido` tras bajar los umbrales; vueltas por tope del `arquitecto` con `maxTurns` 35 (≥2 → 40); coste total antes/después con `/orch-stats` |
+| Release 0.2.1 (costes) | Commit y PR de `feat/costes`; reinstalar en `~/.claude` |
 | Idea abierta | Las lentes 4R como foco dentro del brief del `verificador` (una sola llamada con más dirección) |
 | Limpieza local | El worktree `.claude/worktrees/elegant-haibt-070da9` de la fase 2 sigue en disco; borrarlo necesita aprobación |

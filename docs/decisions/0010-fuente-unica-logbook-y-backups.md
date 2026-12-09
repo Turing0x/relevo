@@ -3,7 +3,7 @@
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
 ## Contexto
-Tres puntos débiles de estructura, todos de la comparativa `docs/Gentle AI vs relevo qué aprender.md` del repo (fase 2, ideas 1, 11 y 13):
+Tres puntos débiles de estructura, todos de una comparativa interna con gentle-ai, no versionada (fase 2, ideas 1, 11 y 13):
 - La tabla B vivía dos veces, en la política y en `clasificador` (que corre con `omitClaudeMd` y no ve la política). Solo la fila `busqueda` tenía test; el resto podía divergir sin que nada lo detectara ([../failure-modes.md](../failure-modes.md)).
 - Los contadores de presupuesto (`arquitecto` 1, ciclos 2) eran texto en el contexto del router. Una compactación o una sesión reanudada podían perderlos, y con ellos el límite de §3 (check #6 de [../audit-pending.md](../audit-pending.md)).
 - El instalador creaba un directorio de backup por ejecución sin retención, y al fusionar `settings.json` lo reescribía como JSON: un archivo con comentarios no se podía leer, y uno con claves duplicadas perdía en silencio todas menos la última.

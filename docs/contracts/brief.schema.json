@@ -46,7 +46,7 @@
     },
     "ruta_plan": {
       "type": "string",
-      "description": "Solo si existe plan de arquitecto: .claude/work/plan-<tarea>.md"
+      "description": "Solo si existe plan de arquitecto: .claude/work/<tarea>/plan.md"
     },
     "workers_en_paralelo": {
       "type": "array",

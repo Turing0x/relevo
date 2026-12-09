@@ -48,7 +48,12 @@ El orquestador es una política en lenguaje natural (`~/.claude/orchestrator/pol
 | [decisions/0015-descomponer-y-paralelizar-por-olas.md](decisions/0015-descomponer-y-paralelizar-por-olas.md) | Partir la petición en subtareas con dependencias y lanzar las independientes en olas paralelas | Veas trabajo en serie que podía ir a la vez |
 | [decisions/0016-haiku-para-busqueda-y-mecanica.md](decisions/0016-haiku-para-busqueda-y-mecanica.md) | Coste como motivo para delegar: búsqueda amplia y trabajo mecánico a haiku (`Explore`, `rapido`) | Veas que haiku no trabaja |
 | [decisions/0017-salida-para-modelos.md](decisions/0017-salida-para-modelos.md) | Todo lo escrito es para otro modelo salvo README, chat y lo que el usuario pida legible; `formato de salida: humano` por proyecto | Un worker escriba prosa que nadie lee, o necesites docs legibles |
+| [decisions/0018-calidad-del-implementador.md](decisions/0018-calidad-del-implementador.md) | Reglas de calidad del `implementador` y aviso de complejidad evitable del `verificador`, con la auditoría de diffs que las justifica | Quieras revisar qué se exige al código que escribe un worker |
+| [decisions/0019-coste-por-rol-y-contexto.md](decisions/0019-coste-por-rol-y-contexto.md) | Experimento del `verificador` nivel 1 en sonnet con criterio de reversión, `arquitecto` `maxTurns` 35, compact instructions, cierre de tarea y coste en `/orch-stats` (sus umbrales de la tabla B los sustituye el ADR 0016) | Quieras revisar o revertir una medida de coste |
+| [decisions/0020-recorte-de-salida-de-tests.md](decisions/0020-recorte-de-salida-de-tests.md) | Hook `trim-test-output`: por qué un wrapper y no `\| tail`, regex, exclusiones y `[VERIFICAR]` de permisos | Una salida de tests llegue recortada o completa sin esperarlo |
 | [audit-pending.md](audit-pending.md) | Comprobaciones en ejecución: cerradas por el E2E y pendientes (`[VERIFICAR]`) | Hagas la auditoría |
+| [audits/2026-11-11-auditoria.md](audits/2026-11-11-auditoria.md) | Auditoría completa del orquestador: hallazgos, métricas y pruebas de la sesión del 2026-11-11 | Quieras saber qué falla y por qué |
+| [audits/2026-11-11-plan-de-mejora.md](audits/2026-11-11-plan-de-mejora.md) | Plan de mejora por etapas derivado de la auditoría | Quieras saber qué se corrige y en qué orden |
 | [avances.md](avances.md) | Registro de lo hecho desde 0.1.0: fases, PR, verificación, instalación y pendientes | Quieras saber en qué punto está el proyecto |
 
 ## Orden de lectura recomendado

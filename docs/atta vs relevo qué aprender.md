@@ -12,7 +12,7 @@ La lección es la misma que con gentle-ai, llevada más lejos: todo lo mecánico
 
 ## Lo que no se toca
 
-Son los mismos diez puntos de [Gentle AI vs relevo: qué aprender](Gentle%20AI%20vs%20relevo%20qu%C3%A9%20aprender.md#lo-que-no-se-toca), con dos matices posteriores:
+Son los mismos diez puntos de la comparación interna con Gentle AI (retirada del repo en la etapa 0), con dos matices posteriores:
 
 - Desde el [ADR 0012](decisions/0012-verificacion-por-niveles.md), el `verificador` va por niveles (0, 1 o 2) y todo worker tiene effort `medium` como máximo.
 - El presupuesto ([ADR 0007](decisions/0007-presupuesto.md)) sigue en 1 llamada a `arquitecto` y 2 ciclos por tarea. Ninguna idea de este documento lo sube.
@@ -138,7 +138,7 @@ Son 10 ideas. Todas añaden reglas o herramientas y ninguna relaja la política.
 Dos fases. Según CONTRIBUTING, los cambios en hooks, agentes y política necesitan revisión extra: un PR por fase.
 
 1. **Fase 1, refuerzo duro (0.3.0).** Ideas 1, 2 y 5. Hooks que fallan cerrado, `guard-workers` y el rojo heredado. ADR 0013. Nueva fila en `audit-pending.md` para `agent_type` en `PreToolUse`, cubierta con el E2E de `tests/e2e/`.
-2. **Fase 2, riesgo y alcance en código (0.4.0).** Ideas 3, 4, 6, 7 y 8. `riesgo.py` y `alcance.py` con reglas en JSON, comprobación de un bloqueante, coste en `/orch-stats` y fallback. ADR 0018.
+2. **Fase 2, riesgo y alcance en código (0.4.0).** Ideas 3, 4, 6, 7 y 8. `riesgo.py` y `alcance.py` con reglas en JSON, comprobación de un bloqueante, coste en `/orch-stats` y fallback. ADR futuro (siguiente libre: 0021).
 
 Las ideas 9 y 10 esperan a tener datos: comparar `/orch-stats` a los 30 días (rechazos por nivel, ciclos consumidos, archivos que repiten). Si los rechazos se concentran en pocos archivos, entran en una fase 3.
 

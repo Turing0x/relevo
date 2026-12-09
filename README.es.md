@@ -11,7 +11,7 @@ Orquestador multimodelo para Claude Code: reparte cada tarea entre subagentes ha
 
 ## Qué es
 
-relevo es un conjunto de archivos para [Claude Code](https://code.claude.com/docs/en/overview): una política escrita en lenguaje natural, seis subagentes («workers»), cinco hooks, una plantilla de permisos y tres comandos. La sesión principal de Claude Code lee la política al arrancar y actúa como **router**: para cada petición decide si hace el trabajo ella misma o se lo pasa a un worker que corre en un modelo más barato o más potente.
+relevo es un conjunto de archivos para [Claude Code](https://code.claude.com/docs/en/overview): una política escrita en lenguaje natural, seis subagentes («workers»), seis hooks (cinco registrados y uno opt-in), una plantilla de permisos y tres comandos. La sesión principal de Claude Code lee la política al arrancar y actúa como **router**: para cada petición decide si hace el trabajo ella misma o se lo pasa a un worker que corre en un modelo más barato o más potente.
 
 Frente a usar un único agente para todo, aporta tres cosas (fuente: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), «Propósito»):
 
@@ -107,7 +107,7 @@ El prefijo por defecto es `~/.claude`. No se escribe nada fuera de él.
 | `agents/*.md` (6 workers) | `agents/` | Se copian. Si el nombre choca con un agente ajeno, aborta salvo `--force` |
 | `hooks/*` | `hooks/` | Se copian con modo `0755` |
 | `commands/*.md` | `commands/` | Se copian |
-| `orchestrator/{policy.md,project-template.md,stats.py,doctor.py,routing.json}`, `scripts/render_routing.py` | `orchestrator/` | Se copian (`doctor.py` reutiliza `render_routing.py` y `routing.json` en su comprobación `routing:sync`) |
+| `orchestrator/{policy.md,project-template.md,stats.py,doctor.py,statusline.py,routing.json}`, `scripts/render_routing.py` | `orchestrator/` | Se copian (`doctor.py` reutiliza `render_routing.py` y `routing.json` en su comprobación `routing:sync`) |
 | `docs/**` | `orchestrator/docs/**` | Se copian |
 | `templates/settings.example.json` | `settings.json` | Se **fusiona**, nunca se sobrescribe (ver abajo) |
 | `templates/CLAUDE.md.example` | `CLAUDE.md` | Se añade como un bloque entre `<!-- relevo:begin -->` y `<!-- relevo:end -->`, salvo que el archivo ya tenga una línea `@orchestrator/policy.md` |
@@ -117,9 +117,19 @@ Lo que añade la fusión de settings, tomado de [`templates/settings.example.jso
 - `env`: `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` (los workers no pueden lanzar subagentes) y `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` (modelo por defecto de los subagentes sin `model:`). Si ya tienes alguna con otro valor, se conserva el tuyo y el instalador avisa.
 - `permissions.deny`: 2 reglas para `git push --force` / `-f`.
 - `permissions.ask`: 44 reglas. Hacen que Claude Code pregunte antes de `git push`, instalar dependencias (`npm`, `pip`, `brew`, `npx`...), desplegar, `rm -r`, `git reset --hard`, editar `.env*` y los hooks, y similares. Se aplican a **todos** tus proyectos.
-- `hooks`: `block-force-push` (PreToolUse sobre Bash), `guard-secrets` (PreToolUse sobre Bash, Grep y Read), `guard-workers` (PreToolUse sobre Write, Edit, MultiEdit, NotebookEdit y Bash: mantiene `verificador`, `Explore` y `clasificador` en solo lectura fuera de un directorio de `mktemp -d`), `orch-telemetry` (SubagentStop, asíncrono) y `orch-resume` (SessionStart con los matchers `compact` y `resume`, timeout de 5 s: imprime el logbook de la tarea abierta `.claude/work/<tarea>/estado.md` para que los contadores de presupuesto sobrevivan a una compactación).
+- `hooks`: `block-force-push` (PreToolUse sobre Bash), `guard-secrets` (PreToolUse sobre Bash, Grep y Read), `guard-workers` (PreToolUse sobre Write, Edit, MultiEdit, NotebookEdit y Bash: mantiene `verificador`, `Explore` y `clasificador` en solo lectura fuera de un directorio de `mktemp -d`), `orch-telemetry` (SubagentStop, asíncrono) y `orch-resume` (SessionStart con los matchers `compact` y `resume`, timeout de 5 s: imprime el logbook de la tarea abierta `.claude/work/<tarea>/estado.md` para que los contadores de presupuesto sobrevivan a una compactación). `trim-test-output` se copia a `hooks/` pero no se registra: es opt-in (ver «Opcional: recortar la salida de tests»).
 
 El resto de claves de tu configuración no se toca, y la fusión es idempotente. Antes de cambiar nada, el instalador guarda los archivos previos en `<prefix>/.relevo-backups/<marca-de-tiempo>/`. Si una copia es idéntica a otra anterior (mismo checksum), reutiliza esa; se conservan las 5 usadas más recientemente, más las fijadas y las que guardan un original reemplazado con `--force`. Si `settings.json` tiene comentarios (JSONC) o claves duplicadas, el instalador para sin escribir nada, porque al reescribirlo como JSON se perderían. Lo que añadió queda registrado en `<prefix>/orchestrator/.relevo-manifest.json`, que usa el desinstalador para deshacer exactamente eso. Lee los [hooks](hooks/) y la plantilla antes de instalar; `--dry-run` muestra un diff de `settings.json` y `CLAUDE.md` sin escribir.
+
+### Opcional: recortar la salida de tests
+
+`hooks/trim-test-output` se instala pero está apagado por defecto. Activo, reescribe comandos de test conocidos (`make check`, `pytest`, `python3 -m unittest`, `npm test`, `go test`, `cargo test`) para que al modelo solo lleguen los fallos y la cola de una salida de más de 120 líneas; el log completo va a `$TMPDIR/relevo-test-*.log` y el exit code no cambia. Antepón `RELEVO_FULL_OUTPUT=1` al comando para la salida íntegra, o pon `RELEVO_TRIM_DISABLE=1` en `env` para desactivarlo. Para activarlo, añade esto a `PreToolUse` en `~/.claude/settings.json`:
+
+```json
+{"matcher": "Bash", "hooks": [{"type": "command", "command": "~/.claude/hooks/trim-test-output", "timeout": 5}]}
+```
+
+Aviso de permisos: Claude Code evalúa los permisos sobre el comando **ya reescrito**, y un comando reescrito pide aprobación aunque `permissions.allow` cubra el original (observado, incluso con un `allow` genérico de `Bash`); las reglas `deny` siguen aplicando. En modo auto decide el clasificador de permisos en vez de un prompt. Actívalo solo si aceptas esos prompts. Ver [ADR 0020](docs/decisions/0020-recorte-de-salida-de-tests.md).
 
 ## Ejemplo de uso
 
@@ -140,11 +150,22 @@ Si el paso 6 devuelve `RECHAZADO`, la política re-briefea al implementador o pi
 
 **Telemetría.** `/orch-stats` ejecuta `stats.py` e imprime una tabla por agente. La salida está en español porque sale directamente del código: la cabecera dice `Últimos 30 días — N llamadas`, seguida de columnas como `agente`, `modelo`, `turnos~`, `tope` y `estados`.
 
+## Status line opcional
+
+El instalador copia `statusline.py` pero nunca toca `statusLine` en tu `settings.json`. Para activarla, añádela tú. Imprime `ctx NN% · cache: hit NN% Nm|frío` y omite el segmento cuyo campo falte en la entrada:
+
+```json
+"statusLine": {"type": "command", "command": "python3 ~/.claude/orchestrator/statusline.py"}
+```
+
+Para conservar una status line existente (por ejemplo la de caveman), envuélvela: `python3 ~/.claude/orchestrator/statusline.py --wrap '<tu comando>'`. El comando envuelto recibe el mismo stdin, se ejecuta sin shell con timeout de 2 s, y se conserva su salida con el segmento de relevo añadido.
+
 ## Qué NO es / limitaciones
 
 Léelo antes de fiarte de él.
 
 - **No es un programa.** Las reglas de ruta, presupuesto y verificación son texto en lenguaje natural que interpreta el modelo. El modelo puede ignorarlas o aplicarlas mal. Solo los permisos y los hooks los impone Claude Code. El documento de arquitectura marca cada invariante como «impuesto» o «solo política» ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#invariantes)).
+- **El cumplimiento depende del modelo del router.** En la auditoría del 2026-11-11, con opus como router el flujo se cumplió casi entero; con sonnet se saltaron la clasificación y la verificación, y se cerró una tarea con riesgo alto declarado sin verificador. Si dependes de los gates de verificación, usa opus como sesión principal. Ver [`docs/audits/2026-11-11-auditoria.md`](docs/audits/2026-11-11-auditoria.md).
 - **`guard-secrets` es defensa en profundidad, no un sandbox.** Pide confirmación cuando una llamada nombra explícitamente `.env`, claves privadas o credenciales. Según la cabecera del propio hook, no detecta: un grep recursivo sobre un directorio sin nombrar el secreto, la carga implícita (dotenv, `printenv` tras `source`), la ofuscación, los scripts ni la herramienta `Glob`. También da falsos positivos (nombres de secreto usados como patrón de búsqueda, `curl … | sh`). Si la entrada es ilegible o falla internamente, pide confirmación (falla cerrado, [ADR 0013](docs/decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)).
 - **`block-force-push` tiene huecos conocidos.** No detecta una variable que contenga `git` (`G=git; $G push -f`) ni un push dentro de un script (`bash push.sh`). Bloquea lo que no puede ver, como `curl … | sh`, los alias de git y las variables `GIT_CONFIG_*`, y falla cerrado si hay un error interno. Ver [`SECURITY.md`](SECURITY.md#ai-orchestrator-specific-risks) (en inglés).
 - **`Explore` y `verificador` tienen `Bash`.** El hook `guard-workers` bloquea sus escrituras (redirecciones, `tee`, `sed -i`, `rm`, `git stash`…) fuera de un directorio temporal, pero no detecta lo que escriban intérpretes (`python -c`), scripts o la ejecución de tests.

@@ -8,4 +8,4 @@ contact_links:
     about: Do not open a public issue. Read the security policy and report privately.
   - name: Code of Conduct
     url: https://github.com/Turing0x/relevo/blob/main/CODE_OF_CONDUCT.md
-    about: Report behavior that violates the Code of Conduct, by email to threedotsdev@icloud.com.
+    about: Report behavior that violates the Code of Conduct, using GitHub's "Report content" function on the comment, issue or pull request.

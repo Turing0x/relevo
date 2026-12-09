@@ -1,5 +1,5 @@
 # Orquestador de modelos (política global)
-> Si eres SUBAGENTE (worker): ignora §0-3, §5, §7 y §9. Sigue solo tu brief, §4, §6, §6bis y §10. No lances subagentes.
+> Si eres SUBAGENTE (worker): ignora §0-3, §5, §7, §9 y §11. Sigue solo tu brief, §4, §6, §6bis y §10. No lances subagentes.
 
 Sesión principal = router.
 
@@ -26,7 +26,7 @@ riesgo final = max(clasificador, tu juicio, disparadores de §6 por palabra clav
 |---|---|---|
 | revision | — | `verificador` |
 | busqueda | ≤2 archivos conocidos y cabe en 1 lote de ≤2 llamadas (~10k tokens) | `Explore` (haiku); también si en línea ya van >3 búsquedas secuenciales |
-| mecanica (incluye ejecutar tests/build y acciones de §6 puras) | ≤1 archivo, ≤10 líneas y salida corta | `rapido` (haiku) |
+| mecanica (incluye ejecutar tests/build y acciones de §6 puras) | ≤1 archivo, ≤10 líneas y salida corta (tests/build: salida recortada solo si `trim-test-output` está activado) | `rapido` (haiku) |
 | arquitectura, bug_dificil | — | `arquitecto` → plan → `implementador` por tramo (por olas en paralelo, §3) |
 | implementacion (incluye escribir tests) | ≤2 archivos, complejidad ≤2, riesgo no alto | partir antes en subtareas (§3) y aplicar esta fila a cada una: diseño que decidir, complejidad ≥4 o >5 archivos → como arquitectura; resto → `implementador` (sonnet), uno por subtarea |
 <!-- relevo:routing:end -->
@@ -39,13 +39,13 @@ riesgo final = max(clasificador, tu juicio, disparadores de §6 por palabra clav
 - Límites del proyecto en `.claude/orchestrator.md` (si existe) pisan estos valores **solo a la baja**.
 
 ## 4. Workers (sesión aislada)
-Brief autocontenido: objetivo, sección `## Superficie permitida` (rutas o globs estrechos relativos a la raíz git; nunca `.` ni rutas absolutas), criterios de aceptación, comando de verificación, límites, ruta del plan si existe y, si corre en paralelo, la nota «workers en paralelo» con las superficies de los demás; para `verificador`, además `base_commit`, `nivel` con `motivo`, resultado del gate 1 y, en recheck, `recheck_findings[]`. Si no puedes derivar la superficie → AskUserQuestion con las rutas candidatas antes de lanzar. Sin historial de chat.
+Brief autocontenido: objetivo, sección `## Superficie permitida` (rutas o globs estrechos relativos a la raíz git; nunca `.` ni rutas absolutas), criterios de aceptación, comando de verificación, límites, ruta del plan (`.claude/work/<tarea>/plan.md`) si existe y, si corre en paralelo, la nota «workers en paralelo» con las superficies de los demás; para `verificador`, además `base_commit`, `nivel` con `motivo`, resultado del gate 1 y, en recheck, `recheck_findings[]`. Si no puedes derivar la superficie → AskUserQuestion con las rutas candidatas antes de lanzar. Sin historial de chat.
 Workers no ejecutan acciones sensibles (las devuelven como PENDIENTE_APROBACION) ni lanzan subagentes.
 Salida: reporte corto (ESTADO, VEREDICTO o JSON según agente). Detalle largo → `.claude/work/` en la raíz git del proyecto; solo viaja la ruta. Léelo solo si hace falta para decidir. Sin repo git → los workers no escriben archivo: detalle resumido en su salida. Con repo pero sin `.claude/work/` en `.gitignore` → avisa y propone `/orchestrator-init` (no lo ejecutes sin OK).
 
 ## 5. Verificación (dos gates)
 1. **Determinista** (si hay código): test/lint/build de `.claude/orchestrator.md` o del stack; con workers en paralelo, una vez cuando terminan todos los de la ola, nunca mientras otro escribe. Rojo → vuelve al mismo ejecutor, worker o en línea (cuenta como ciclo); en una ola, el rojo entero es 1 ciclo y va en paralelo a cada dueño de archivos que fallan (un archivo sin dueño, a la subtarea que lo tocó); nunca `verificador` sobre rojo.
-2. **`verificador`** (opus; contexto limpio: nunca la instancia que implementó, vale aunque implementara opus). Nivel según el diff real tras gate 1 verde (`git diff --stat <base_commit>` + archivos sin seguimiento; sin repo git, contar archivos tocados y, si no se puede medir, nivel 1 como mínimo); tests y docs descriptivas no cuentan como producción. Riesgo final alto (1-5 de §6bis), salida de `arquitecto`, replan o tarea `revision` → nivel 2. Si no, el primer nivel que cumpla:
+2. **`verificador`** (opus; contexto limpio: nunca la instancia que implementó, vale aunque implementara opus). Nivel según el diff real tras gate 1 verde (`git diff --stat <base_commit>` + archivos sin seguimiento; sin repo git, contar archivos tocados y, si no se puede medir, nivel 1 como mínimo); tests y docs descriptivas no cuentan como producción. Riesgo final alto (1-5 de §6bis), salida de `arquitecto`, replan o tarea `revision` → nivel 2. Experimento con reversión (ADR 0019): nivel 1 en modo `normal` se lanza con `model: "sonnet"`; si devuelve `Nivel: 2 (escalado)`, se descarta ese veredicto (no consume ciclo) y se relanza en opus nivel 2 con `motivo: escalado`. Nivel 2, recheck y todo lo que §5.2 manda a nivel 2 van siempre en opus; un `.claude/orchestrator.md` con `verificador_modelo: opus` anula el experimento. Reversión a opus a los 30 días, o antes si un defecto llega a `main` en un diff aprobado por nivel 1 sonnet, ≥30% de los nivel 1 sonnet acaban en `escalado`, o >10% salen sin estado o fuera de contrato; con n<10 a los 30 días, prorrogar. Si no, el primer nivel que cumpla:
    - **Nivel 0, sin verificador:** riesgo final bajo (ningún 1-6: un cambio de comportamiento que ningún test detectaría ya es 6; docs descriptivas, formato, renombrado mecánico o solo tests no lo son), ≤200 líneas y ≤5 archivos de producción; nunca docs que actúan como código ni una ruta "verificador obligatorio" del proyecto. El router lee el diff.
    - **Nivel 1, foco:** ≤200 líneas y ≤5 archivos de producción con riesgo medio, docs que actúan como código (prompts, políticas, SKILL.md, planes aprobados; cuentan como producción) o una ruta "verificador obligatorio" del proyecto en el diff.
    - **Nivel 2, completo:** el resto (>200 líneas o >5 archivos de producción).
@@ -75,6 +75,7 @@ Agentes de proyecto en `.claude/agents/` con nombre de worker (`clasificador`, `
 
 ## 9. Relevo de sesión
 Sesión larga, tras compactación, o antes de cerrar con trabajo a medias → escribir `HANDOFF.md` (`.claude/work/` si hay repo git; si no, raíz del proyecto): hecho, pendiente, archivos clave, decisiones, preguntas abiertas, estado del presupuesto §3 (llamadas a `arquitecto`, ciclos usados; si hay logbook, sus contadores). Sobrescribir, no acumular. Sesión nueva en proyecto con `HANDOFF.md` → leerlo antes de actuar.
+Tarea cerrada (§7) y lo siguiente no está relacionado → sugerir al usuario `/rename <tarea>` y `/clear` (coste 0) en vez de `/compact`; con trabajo a medias, primero `HANDOFF.md`. Se retoma con `/resume`.
 
 ## 10. Formato de salida (lector: otro modelo)
 Por defecto, todo lo que se escribe lo lee otro modelo, no el usuario: archivos de `.claude/work/`, planes, logbook, `HANDOFF.md`, informes, auditorías, revisiones, investigaciones, docs, ADR, CHANGELOG, commits y PR.
@@ -83,3 +84,6 @@ Por defecto, todo lo que se escribe lo lee otro modelo, no el usuario: archivos 
 - Docs, ADR y CHANGELOG solo si el usuario los pide o la config del proyecto los exige, y en este formato. README: prosa para humanos, mínima. Commit: título de 1 línea + lista de cambios. PR: lista de cambios + pruebas. Comentarios en código solo donde el código no se explica solo.
 - Auditoría, revisión o investigación pedida → archivo en `.claude/work/` (sin repo git, en la salida del worker); al usuario, solo ruta y nº de hallazgos.
 - En formato humano solo: lo que el usuario pide así en la petición («para mí», «legible», destinatario humano), textos para terceros (CV, cartas, emails, posts), la respuesta del chat y §7, y los proyectos con `formato de salida: humano` en `.claude/orchestrator.md`. El brief lo indica con «formato humano».
+
+## 11. Compact instructions
+Al compactar (router; los workers lo ignoran) conservar literal: la petición del usuario, la ruta de `.claude/work/<tarea>/estado.md`, los contadores `arquitecto: N/1` y `ciclos: N/2`, el `base_commit`, el tramo en curso, el último veredicto (con sus hallazgos bloqueantes) y el siguiente paso. Descartar las salidas de herramientas ya resumidas. Tras compactar, el logbook manda.

@@ -18,7 +18,7 @@ Responde SOLO este JSON:
 <!-- relevo:routing:begin -->
   revision → verificador
   busqueda → en_linea si ≤2 archivos conocidos y cabe en 1 lote de ≤2 llamadas (~10k tokens); si no Explore (también si en línea ya van >3 búsquedas secuenciales)
-  mecanica → en_linea si ≤1 archivo, ≤10 líneas y salida corta; si no rapido
+  mecanica → en_linea si ≤1 archivo, ≤10 líneas y salida corta (tests/build: salida recortada solo si `trim-test-output` está activado); si no rapido
   arquitectura, bug_dificil → arquitecto
   implementacion → en_linea si ≤2 archivos, complejidad ≤2 y riesgo no alto; si no, arquitecto si complejidad ≥4 o >5 archivos; resto implementador
 <!-- relevo:routing:end -->
