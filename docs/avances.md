@@ -35,7 +35,7 @@ Objetivo: que el riesgo se compruebe también después del cambio, que la segund
 | Idea | Qué se hizo | Dónde |
 |---|---|---|
 | 2. Línea de riesgo | Lista de alto riesgo numerada (§6bis), con la misma numeración en `clasificador`. Elementos 1-5 → riesgo alto; 6 ("ningún test detectaría una regresión") → mínimo medio. `implementador`, `rapido` y el trabajo en línea con cambios cierran con `Riesgo: <N>[,<N>] (<motivo>) \| ninguno`. Si falta la línea, riesgo mínimo medio. El riesgo final es el máximo de todo y, si sube tras el cambio, se reaplican la tabla B y §5 | `orchestrator/policy.md` §1 y §6bis, `agents/clasificador.md`, `agents/implementador.md`, `agents/rapido.md`, schemas de salida |
-| 3. Presupuesto de evidencia | `busqueda` va en línea solo si son ≤3 archivos conocidos (hoy ≤2, ADR 0014) y cabe en 1 lote de ≤3 llamadas (~10k tokens). Más de 5 búsquedas secuenciales → `Explore` | `policy.md` §2B, `routing.md` |
+| 3. Presupuesto de evidencia | `busqueda` va en línea solo si son ≤3 archivos conocidos (hoy ≤2, ADR 0016) y cabe en 1 lote de ≤3 llamadas (~10k tokens). Más de 5 búsquedas secuenciales → `Explore` | `policy.md` §2B, `routing.md` |
 | 4. Comprobación del router | §5.3: antes de §7, el router vuelve a ejecutar 1 comando reportado por un worker y abre 1 cita de `Explore`. Si no coincide, cuenta como gate en rojo o como `Explore` insuficiente | `policy.md` §5 y §7 |
 | 5. Re-verificación limitada | Tras un RECHAZADO por implementación, el 2º ciclo va en `modo: recheck` con `recheck_findings`. Un hallazgo nuevo es advertencia y no gasta ciclo. Tras un replan, la revisión es completa | `policy.md` §3, `agents/verificador.md` |
 | 6. Severidad con base | El `verificador` recibe `base_commit`. Bloqueante = causado por el cambio y no reproducible en la base (se comprueba en una copia temporal con `git archive`). Siempre bloqueantes: criterio incumplido, regresión de un fix anterior, opción explícita ignorada, salida no pedida cambiada, secretos y acción sensible sin aprobar | `agents/verificador.md`, `docs/contracts/brief.schema.json` |
@@ -85,7 +85,7 @@ Hallazgos de comportamiento con Claude Code 2.1.312:
 
 La instalación global se había hecho a mano antes de existir el instalador y tenía dos cambios propios que no estaban en el repo. Reinstalar los habría borrado, así que primero se llevaron al repo:
 
-- **§9 "Relevo de sesión"** (`orchestrator/policy.md:76-78`): en sesiones largas, tras compactar o antes de cerrar con trabajo a medias, el router sobrescribe `HANDOFF.md` (en `.claude/work/` si hay repo git; si no, en la raíz) con lo hecho, lo pendiente, archivos clave, decisiones, preguntas abiertas y el presupuesto §3 (con los contadores del logbook si existe). Una sesión nueva lo lee antes de actuar. La línea 2 de la política dice a los workers que ignoren §9. Iba al final para no mover ninguna cita `policy.md:N`; desde 0014 le sigue §10, que tampoco mueve ninguna.
+- **§9 "Relevo de sesión"** (`orchestrator/policy.md:76-78`): en sesiones largas, tras compactar o antes de cerrar con trabajo a medias, el router sobrescribe `HANDOFF.md` (en `.claude/work/` si hay repo git; si no, en la raíz) con lo hecho, lo pendiente, archivos clave, decisiones, preguntas abiertas y el presupuesto §3 (con los contadores del logbook si existe). Una sesión nueva lo lee antes de actuar. La línea 2 de la política dice a los workers que ignoren §9. Iba al final para no mover ninguna cita `policy.md:N`; desde 0017 le sigue §10 y desde 0019 §11, que tampoco mueven ninguna.
 - **`/orchestrator-init`** (`commands/orchestrator-init.md`) detecta tres modos:
   - repo git: pasos 1-6 en la raíz git;
   - raíz multi-repo (sin git, con subcarpetas git a 1 o 2 niveles): pasos 1-6 en cada subrepo y después el paso 7 en la raíz, con `orchestrator.md`, `CLAUDE.md` y `settings.json` de raíz y rutas sensibles con prefijo `<subrepo>/`;
@@ -207,14 +207,14 @@ Salida real de `/orch-stats` nueva (30 días, precio de lista, sin thinking: inf
 
 | Medida | Qué se hizo |
 |---|---|
-| Umbrales de la tabla B | `busqueda` en línea con ≤2 archivos y ~5k tokens, `Explore` tras >3 búsquedas; `mecanica` en línea con salida ≤80 líneas |
+| Umbrales de la tabla B | `busqueda` en línea con ≤2 archivos y ~5k tokens, `Explore` tras >3 búsquedas; `mecanica` en línea con salida ≤80 líneas (sustituido por ADR 0016 al integrar con main) |
 | Experimento | `verificador` nivel 1 `normal` en sonnet, con escalado a opus y reversión a 30 días |
 | `arquitecto` | `maxTurns` 35 y esqueleto de plan temprano; sin `autoCompactWindow` |
-| Política | §9 `/rename` + `/clear`; §10 compact instructions |
+| Política | §9 `/rename` + `/clear`; §11 compact instructions |
 | Hook | `trim-test-output` (opt-in) recorta la salida larga de tests con el mismo exit code |
 | Medición | `/orch-stats` con `$~` y nivel × modelo; `/orch-doctor` con `claude:version` y aviso de `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`; `statusline.py` opcional |
 
-Resuelto por E2E: Claude Code evalúa los permisos sobre el comando reescrito (pide aprobación aunque `allow` cubra el original), así que `trim-test-output` es opt-in. Pendiente de comprobar (`[VERIFICAR]`): que `/compact` recibe el texto de §10.
+Resuelto por E2E: Claude Code evalúa los permisos sobre el comando reescrito (pide aprobación aunque `allow` cubra el original), así que `trim-test-output` es opt-in. Pendiente de comprobar (`[VERIFICAR]`): que `/compact` recibe el texto de §11.
 
 ## Cómo se trabajó
 
@@ -241,7 +241,7 @@ Estado de los gates en `main` (`c8cdc7e`): 284 tests OK (10 skipped, 3 expected 
 | Coste por rol y contexto | Rama `feat/costes` apilada sobre #19, cambios sin commit. Falta: auditoría, commit, PR (merge después de #18 y #19) y reinstalar. El paso del hook a opt-in no tuvo `verificador` (ciclos 2/2 agotados): revisarlo en la auditoría. Paquete de auditoría local en `.claude/work/costes/AUDITORIA.md` |
 | `# Compact instructions` | `[VERIFICAR]` que `/compact` recibe el texto de §11 (sin E2E); si no llega, plan B del ADR 0019 |
 | Limpieza de MCP y plugins | Quitar los MCP y plugins sin uso del usuario (los de `claude.ai` y plugins instalados); medir con `/context` antes y después |
-| E2E de §10 | E2E de §10 (Compact instructions vía import) sin escribir |
+| E2E de §11 | E2E de §11 (Compact instructions vía import) sin escribir |
 | Medir a 30 días (coste) | Experimento sonnet nivel 1 (n, `escalado`, defectos en `main`); uso de `Explore` y `rapido` tras bajar los umbrales; vueltas por tope del `arquitecto` con `maxTurns` 35 (≥2 → 40); coste total antes/después con `/orch-stats` |
 | Release 0.2.1 (costes) | Commit y PR de `feat/costes`; reinstalar en `~/.claude` |
 | Idea abierta | Las lentes 4R como foco dentro del brief del `verificador` (una sola llamada con más dirección) |
