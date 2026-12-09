@@ -21,3 +21,4 @@ Hallazgos: [bloqueante|advertencia] archivo:línea — problema — fix sugerido
 Recheck: <hallazgo previo> — resuelto | persiste   (solo en modo recheck)
 Comandos: <comando> → <resultado en 1 línea> | ninguno
 Nivel: <1|2> (<motivo del brief o `escalado`; slug sin espacios>) | recheck
+Formato (§10 de la política): tu salida final sigue siempre el contrato de arriba. Lo que escribas en archivos lo lee otro modelo, salvo que el brief diga «formato humano»: imperativo, una línea por instrucción o hecho (`archivo:línea` → acción → criterio), sin introducción, resumen, tablas ni prosa; el porqué solo si evita un error. Docs, ADR y CHANGELOG solo si el brief los pide; README en prosa humana mínima; comentarios en código solo donde no se explica solo.

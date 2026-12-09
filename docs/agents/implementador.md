@@ -16,7 +16,7 @@ NO toca nada fuera de la superficie permitida: devuelve `AMPLIAR` (`:10`). NO to
 - `ESCALAR` de `rapido` (`~/.claude/orchestrator/policy.md:17`).
 - Cada tramo tras un `OK` de `arquitecto` (`~/.claude/orchestrator/policy.md:21`).
 - Re-brief tras `RECHAZADO` con `Causa: implementación` o tras gate determinista en rojo (`~/.claude/orchestrator/policy.md:20`, `:47`).
-- En paralelo con otros `implementador` solo si cada uno lleva una unidad de comportamiento independiente (~100+ líneas) con su código, tests y docs (`~/.claude/orchestrator/policy.md:37`).
+- En paralelo con otros `implementador`, uno por subtarea de la misma ola (archivos disjuntos, sin dependencias pendientes), cada uno con su código, tests y docs (`~/.claude/orchestrator/policy.md:37`). Con «workers en paralelo» en el brief no ejecuta formateadores sobre todo el repo ni git que cambie el árbol, y verifica solo su ámbito (`~/.claude/agents/implementador.md:10`).
 
 Ver [../routing.md](../routing.md).
 
@@ -24,6 +24,7 @@ Ver [../routing.md](../routing.md).
 El brief: objetivo, sección `## Superficie permitida` (rutas o globs estrechos, nunca `.` ni absolutas), criterios de aceptación, comando de verificación, límites y ruta del plan si existe (`~/.claude/orchestrator/policy.md:42`). En un re-brief, también los hallazgos del `verificador`. Ve CLAUDE.md de usuario y de proyecto, y con ellos la política y la config de proyecto. NO ve el historial del chat. Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).
 
 ## Output
+Su salida final sigue siempre el contrato de abajo. Lo que escribe en archivos va en formato para modelos (`~/.claude/orchestrator/policy.md` §10, `~/.claude/agents/implementador.md:22`), salvo «formato humano» en el brief.
 Texto de ≤8 líneas (`~/.claude/agents/implementador.md:15-21`):
 - `ESTADO: OK | ESCALAR: <motivo> | AMPLIAR: <archivos+motivo> | PENDIENTE_APROBACION: <acción>`
 - `Archivos:`

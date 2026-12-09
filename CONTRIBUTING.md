@@ -54,9 +54,10 @@ Examples: `fix(hooks): block git push with a leading -C option`, `docs(agents): 
 - **Hook output contracts** (documented in [`docs/decisions/`](docs/decisions/0008-guard-secrets-ask.md) and in the hooks' headers):
   - `block-force-push` blocks by exiting with code **2**.
   - `guard-secrets` prints a JSON `permissionDecision: "ask"` and exits **0**. It asks; it does not block.
+  - `guard-workers` blocks by exiting with code **2**, only when `agent_type` is `verificador`, `Explore` or `clasificador`.
   - `orch-telemetry` always exits **0** and never blocks.
   - `orch-resume` prints the open task logbook to stdout, always exits **0** and never blocks.
-- **Fail-open or fail-closed:** the hooks currently let the call through when they hit an internal error. Do not change that behavior without an ADR (see below).
+- **Fail-open or fail-closed:** since [ADR 0013](docs/decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md) the PreToolUse hooks fail closed: on unreadable input or an internal error `block-force-push` and `guard-workers` block and `guard-secrets` asks. `orch-telemetry` and `orch-resume` never block. Do not change that behavior without an ADR (see below).
 - **Prose:** code, comments and community files are in English. The technical docs under `docs/` are currently in Spanish; match the language of the file you edit.
 - Do not add runtime dependencies. If you think you need one, open an issue first.
 
@@ -99,7 +100,7 @@ Changing an existing agent follows the same list, limited to the files that the 
 **Welcome:**
 
 - Bug fixes with a test that fails before the fix.
-- New detection cases for `block-force-push` and `guard-secrets`, with tests (positive and negative).
+- New detection cases for `block-force-push`, `guard-secrets` and `guard-workers`, with tests (positive and negative).
 - Documentation improvements and translations.
 - More tests.
 - New agents, after discussion in an issue.

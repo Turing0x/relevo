@@ -175,7 +175,7 @@ class BrokenInstallTests(DoctorCase):
     def test_agent_without_frontmatter_or_max_turns(self) -> None:
         (self.prefix / "agents" / "verificador.md").write_text("sin frontmatter\n", encoding="utf-8")
         path = self.prefix / "agents" / "rapido.md"
-        path.write_text(path.read_text(encoding="utf-8").replace("maxTurns: 15\n", ""), encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8").replace("maxTurns: 25\n", ""), encoding="utf-8")
         details = "\n".join(self.assert_fails("frontmatter:valid")["details"])
         self.assertIn("verificador.md: no empieza por '---'", details)
         self.assertIn("rapido.md: maxTurns", details)
@@ -216,6 +216,17 @@ class BrokenInstallTests(DoctorCase):
                 group["matcher"] = "Bash|Grep"
         self.write_settings(settings)
         self.assertEqual(self.assert_fails("hooks:registered")["details"], ["PreToolUse (Read) → guard-secrets"])
+
+    def test_guard_workers_matcher_must_cover_the_write_tools(self) -> None:
+        settings = self.settings()
+        for group in settings["hooks"]["PreToolUse"]:
+            if group["matcher"] == "Write|Edit|MultiEdit|NotebookEdit|Bash":
+                group["matcher"] = "Write|Edit|Bash"
+        self.write_settings(settings)
+        self.assertEqual(
+            self.assert_fails("hooks:registered")["details"],
+            ["PreToolUse (MultiEdit) → guard-workers", "PreToolUse (NotebookEdit) → guard-workers"],
+        )
 
     def test_hook_registered_for_another_path_does_not_count(self) -> None:
         settings = self.settings()

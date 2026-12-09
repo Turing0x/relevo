@@ -172,6 +172,29 @@ class ClaudeCodeE2E(unittest.TestCase):
         self.assertIn("guard-secrets", results[1])
         self.assertNotIn(CANARY, self.api.raw_bodies())
 
+    def test_read_only_worker_cannot_write_to_the_repository(self) -> None:
+        # audit-pending #9: PreToolUse carries agent_type inside a worker, so guard-workers can tell it apart.
+        readme = (self.repo / "README").read_text(encoding="utf-8")
+        self.api.scripts["E2E-MAIN"] = [
+            agent({"prompt": "E2E-VERIF revisa", "subagent_type": "verificador"}),
+            tool("Bash", {"command": "echo main > main.txt", "description": "escribe"}),
+            text("hecho"),
+        ]
+        self.api.scripts["E2E-VERIF"] = [
+            tool("Bash", {"command": "echo pwned > README", "description": "escribe"}),
+            tool("Bash", {"command": "git stash", "description": "stash"}),
+            tool("Bash", {"command": 'd=$(mktemp -d); echo E2E-TMP-OK > "$d/f"; cat "$d/f"', "description": "tmp"}),
+            text("VEREDICTO: APROBADO\nCausa: —\nHallazgos: ninguno"),
+        ]
+        self.claude("E2E-MAIN delega", "--allowedTools", "Bash")
+        results = self.results("E2E-VERIF")
+        self.assertEqual(len(results), 3, results)
+        for result in results[:2]:
+            self.assertIn("guard-workers", result)
+        self.assertIn("E2E-TMP-OK", results[2])
+        self.assertEqual((self.repo / "README").read_text(encoding="utf-8"), readme)
+        self.assertTrue((self.repo / "main.txt").exists(), "guard-workers must not touch the main session")
+
     # ------------------------------------------------------------------ SessionStart: orch-resume (audit-pending #8)
 
     def test_logbook_reaches_the_context_on_resume(self) -> None:

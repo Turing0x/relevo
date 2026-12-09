@@ -6,23 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Hooks: the PreToolUse hooks now fail closed (ADR 0013). On unreadable input or an internal error, `block-force-push` blocks and `guard-secrets` asks, instead of letting the call through. Detection cases taken from `atta/spine/guard.py` (github.com/esneyder/atta, MIT).
+- `block-force-push` also blocks `eval` with a quoted argument, here-strings, `pwsh -Command`/`-EncodedCommand` (decoded), `cmd /c`, `git -c`/`--config-env` and `git config` writes of `alias.*`, `remote.*`, `url.*`, `include*` or `core.hooksPath`, `GIT_CONFIG*`/`GIT_ALIAS*` in the environment, a shell or `pwsh` that reads its commands from a pipe or stdin (`curl … | sh`), `xargs` feeding a shell, `eval`, `pwsh`, `cmd` or `git` with no visible subcommand, and `git push` fed by `xargs`. Only `$env:` is case-insensitive for `GIT_CONFIG*`/`GIT_ALIAS*`. Shells only count in command position (`cat a | grep sh` passes). The git alias and quoted `eval` gaps are closed.
+- `guard-secrets` inspects the same forms for secrets (including the values of `git -c`, `GIT_CONFIG*` and each quoted value of `GIT_CONFIG_PARAMETERS`) and asks when it cannot see what runs, `xargs` into a shell included.
+
+### Added
+
+- `/orch-stats`: `t%` column (share of total worker time), `*` on agents that are not relevo workers (e.g. `general-purpose`), rejections per reason in the level block (`obligatorio:32(R:9)`) and a line for reasons outside §5.2. New hints for mandatory-route overuse and turn caps.
+- `Explore` reports `ESTADO: OK | NO_ENCONTRADO | PENDIENTE_APROBACION` as its first line, so telemetry no longer counts it as `SIN_ESTADO`.
+- `guard-workers` hook (PreToolUse on Write, Edit, MultiEdit, NotebookEdit and Bash): for `verificador`, `Explore` and `clasificador` (by `agent_type`) it blocks the write tools and the Bash writes it recognizes (redirections, `tee`, `sed -i`, `rm`, `mv`, `cp`, `tar -x`, `git stash`/`checkout`/`restore`…) unless the target is a temporary directory outside the project, such as one from `mktemp -d`. Registered by the installer, removed by the uninstaller and checked by `/orch-doctor`. ADR 0013.
+- E2E: a real `verificador` cannot write to the repository or run `git stash`, can write under `mktemp -d`, and the main session is not affected (audit-pending #9).
+- Telemetry: `nivel` and `motivo` (a slug, never free text) on `verificador` records, read from a new `Nivel:` report line.
+- Policy §9 "Relevo de sesión": in long sessions, after a compaction or before closing with work left, the router overwrites `HANDOFF.md` (done, pending, key files, decisions, open questions, §3 budget); a new session reads it before acting. Workers ignore §9.
+- `/orchestrator-init` detects three modes: inside a git repo, a multi-repo root (no git, git subfolders at level 1 or 2: init each subrepo, then a root `orchestrator.md`, `CLAUDE.md` and `settings.json` with `<subrepo>/`-prefixed sensitive paths) and no repo (skips the `.gitignore` step). It also detects `pubspec.yaml` and fixes only stale data in an existing `orchestrator.md`.
+
 ### Fixed
 
 - `orch-telemetry`: a worker that ends with `SubagentHandback` was logged as `SIN_ESTADO` because the async hook read the transcript before that line was flushed (and `last_assistant_message` arrives empty). With no status found, the hook now re-reads the transcript up to 5 times, 0.5 s apart (`ORCH_TELEMETRY_RETRY_DELAY` can only shorten the delay; invalid values fall back to 0.5 s), recomputing the whole summary, and still always exits 0.
 
 ### Changed
 
+- Policy §10 (ADR 0017, user decision): by default everything written (work files, plans, reports, audits, docs, ADRs, CHANGELOG, commits, PRs) is for another model: one imperative line per instruction, no prose. Docs, ADRs and CHANGELOG only when asked or required by the project. README, chat replies, §7, third-party texts and explicit requests stay human. A project opts out with `formato de salida: humano`; relevo itself does (`.claude/orchestrator.md`).
+- Policy §0, §2B and §3 (ADR 0016): cost is a reason to delegate. Searches stay inline only for ≤2 known files in one batch of ≤2 calls (>3 sequential searches → `Explore`); mechanical work stays inline only for 1 file and ≤10 lines, otherwise `rapido`; mechanical subtasks of a wave go to `rapido`. `rapido` covers mechanical multi-file changes without design, follows the parallel-worker rules and gets `maxTurns` 25 (was 15).
+- Policy §3 (ADR 0015): the router splits a request into subtasks with `depende de` before delegating (inline, or from the `arquitecto` plan when there is design), groups tiny ones and splits those over ~200 lines or 5 files. Independent subtasks with disjoint files (shared indexes, routes, config, lockfiles and migrations count) run in waves of up to 4 workers launched in one message; gate 1 runs when a wave closes. Replaces the ~100+ lines threshold. `arquitecto` plans declare dependencies and waves; `implementador` avoids repo-wide formatters and tree-changing git when running in parallel.
+- Policy §5.2 (ADR 0014, user decision): the `verificador` only runs for medium or high risk, docs that act as code, a project's mandatory routes touched by the diff, `arquitecto` output, replans, `revision` tasks and changes over 200 lines or 5 production files. A low-risk change up to that size goes with gate 1 alone (level 0). Mandatory routes now ask for level 1 instead of 2.
 - `maxTurns`: `arquitecto` 30 → 45 and `verificador` 25 → 35 (agents, ADR 0002 and agent cards).
 - The `verificador` no longer runs on "risk medium+ or >1 file". The router picks a level from the real diff after the deterministic gate: 0 (no reviewer), 1 (focused) or 2 (full). See ADR 0012.
 - The `verificador` receives the gate result and runs only targeted tests when it suspects something; the §5.3 router check is skipped if the router already ran that command on the same state.
 - Effort capped at `medium` for every worker, enforced by a repository test: `verificador` high → medium, `arquitecto` xhigh → medium, `implementador` high → medium.
 - `/orch-stats` shows median duration instead of the mean, plus a per-level block for the `verificador`.
-
-### Added
-
-- Telemetry: `nivel` and `motivo` (a slug, never free text) on `verificador` records, read from a new `Nivel:` report line.
-- Policy §9 "Relevo de sesión": in long sessions, after a compaction or before closing with work left, the router overwrites `HANDOFF.md` (done, pending, key files, decisions, open questions, §3 budget); a new session reads it before acting. Workers ignore §9.
-- `/orchestrator-init` detects three modes: inside a git repo, a multi-repo root (no git, git subfolders at level 1 or 2: init each subrepo, then a root `orchestrator.md`, `CLAUDE.md` and `settings.json` with `<subrepo>/`-prefixed sensitive paths) and no repo (skips the `.gitignore` step). It also detects `pubspec.yaml` and fixes only stale data in an existing `orchestrator.md`.
 
 ## [0.2.0] - 2026-10-29
 

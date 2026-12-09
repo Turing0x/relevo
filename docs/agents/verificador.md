@@ -19,7 +19,7 @@ NO edita archivos, tampoco vía `Bash` (`:12`). NO verifica su propio trabajo (`
 
 ## Cuándo se invoca
 - Tras el gate determinista en verde, si el nivel es 1 o 2 (`~/.claude/orchestrator/policy.md:48-51`).
-- En rutas marcadas "verificador obligatorio" por la config de proyecto (siempre nivel 2) (`~/.claude/orchestrator/project-template.md`).
+- En rutas marcadas "verificador obligatorio" por la config de proyecto (nivel 1 como mínimo si el diff las toca) (`~/.claude/orchestrator/project-template.md`).
 - Tipo `revision` (nivel 2, sin gate 1) (`~/.claude/orchestrator/policy.md:27`).
 - En `modo: recheck` en el 2º ciclo tras `RECHAZADO` con `Causa: implementación` o dudosa; tras un replan, revisión completa (`~/.claude/orchestrator/policy.md:36`).
 
@@ -29,6 +29,7 @@ Siempre con contexto limpio, aunque quien implementó fuera opus (`~/.claude/orc
 Petición original literal del usuario, criterios de aceptación, lista de archivos, `base_commit`, `modo` (`normal` | `recheck`, con `recheck_findings`), `nivel` con `motivo` y resultado del gate 1 (`~/.claude/orchestrator/policy.md:53`, `~/.claude/agents/verificador.md:9`). Ve CLAUDE.md de usuario y de proyecto. NO ve el historial del chat ni el razonamiento del implementador. Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).
 
 ## Output
+Su salida final sigue siempre el contrato de abajo. Lo que escribe en archivos va en formato para modelos (`~/.claude/orchestrator/policy.md` §10, `~/.claude/agents/verificador.md:24`), salvo «formato humano» en el brief.
 Texto, máx. 8 hallazgos ordenados por severidad (`~/.claude/agents/verificador.md:17-23`):
 - `VEREDICTO: APROBADO | RECHAZADO`. `RECHAZADO` solo con ≥1 bloqueante.
 - `Causa: diseño | implementación | —`. Diseño: el enfoque es incorrecto. Implementación: el plan vale pero el código falla.
@@ -42,7 +43,7 @@ Schema: [../contracts/verificador-output.schema.json](../contracts/verificador-o
 ## Tools y permisos
 `Read`, `Grep`, `Glob`, `Bash` (`~/.claude/agents/verificador.md:7`). Sin `Edit`, `Write` ni `Agent`.
 
-**Destructivo posible:** con `Bash` puede escribir o borrar. La prohibición de editar (`:12`) es solo de prompt.
+**Destructivo posible:** con `Bash` puede escribir o borrar. El hook `guard-workers` bloquea las escrituras que reconoce fuera de un temporal fuera del proyecto (redirecciones, `tee`, `sed -i`, `rm`, `git stash`, `git checkout`…); no detecta intérpretes, scripts ni lo que escriban los tests ([ADR 0013](../decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)). Para reproducir en base sigue valiendo `git archive <base_commit> | tar -x -C "$d"` con `d=$(mktemp -d)`.
 
 ## Por qué este modelo
 Opus con contexto limpio: la independencia viene del contexto, no del cambio de modelo; effort medium en todos los niveles ([../decisions/0012-verificacion-por-niveles.md](../decisions/0012-verificacion-por-niveles.md)). Ver [../decisions/0004-verificacion-dos-gates.md](../decisions/0004-verificacion-dos-gates.md).

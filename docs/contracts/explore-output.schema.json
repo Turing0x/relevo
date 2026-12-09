@@ -1,9 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Explore → router",
-  "description": "Formato real: texto plano línea a línea, no JSON. Este schema describe los campos una vez parseados. Fuente: ~/.claude/agents/Explore.md:12-16. Máx 12 líneas.",
+  "description": "Formato real: texto plano línea a línea, no JSON. Este schema describe los campos una vez parseados. Fuente: ~/.claude/agents/Explore.md:13-17. Máx 12 líneas; la primera es ESTADO.",
   "type": "object",
   "properties": {
+    "estado": {
+      "type": "string",
+      "enum": [
+        "OK",
+        "NO_ENCONTRADO",
+        "PENDIENTE_APROBACION"
+      ],
+      "description": "Primera línea del reporte; la lee orch-telemetry (columna de estados de /orch-stats)."
+    },
     "conclusion": {
       "type": "string"
     },
@@ -19,10 +28,11 @@
     },
     "pendiente_aprobacion": {
       "type": "string",
-      "description": "Solo si la búsqueda exige leer secretos (Explore.md:12). No figura en el bloque de formato de salida."
+      "description": "Solo si la búsqueda exige leer secretos (Explore.md:12); va con estado PENDIENTE_APROBACION."
     }
   },
   "required": [
+    "estado",
     "conclusion"
   ]
 }

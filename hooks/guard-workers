@@ -1,0 +1,767 @@
+#!/usr/bin/env python3
+# PreToolUse(Write|Edit|MultiEdit|NotebookEdit|Bash): los workers de solo lectura (verificador, Explore,
+# clasificador; campo agent_type de la entrada) no escriben fuera del temporal del sistema. Les niega
+# Write/Edit/MultiEdit/NotebookEdit y, por Bash, redirecciones (>, >>, &>, >|, <>), tee, sed/perl -i, rm, mv,
+# cp, touch, mkdir, ln, chmod, truncate, dd of=, tar -x/-c, curl -o, wget y los subcomandos de git que
+# escriben, salvo que el destino esté en un directorio temporal (mktemp -d, $TMPDIR) fuera del proyecto.
+# También niega lo que no puede revisar: un shell que lee órdenes de un pipe o de stdin, xargs con una orden
+# que escribe, destinos con variables desconocidas o rutas relativas tras un cd que no sabe seguir.
+# El resto de sesiones y workers (sin agent_type o con otro) no se tocan. Bloquea con exit 2 y motivo en
+# stderr. Falla cerrado (ADR 0013): entrada ilegible o error interno → bloquea. Casos tomados de
+# atta/spine/guard.py (github.com/esneyder/atta, MIT).
+# Defensa en profundidad, no sandbox. No detecta: escrituras desde intérpretes (python -c, node -e), scripts,
+# make/npm y lo que escriban los tests (cachés, cobertura).
+import base64, json, os, re, sys, tempfile
+
+READONLY = ("verificador", "Explore", "clasificador")
+WRITE_TOOLS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh", "mksh", "fish")
+PWSH = ("pwsh", "powershell", "pwsh.exe", "powershell.exe")
+WRAPPERS = ("sudo", "doas", "env", "nice", "nohup", "timeout", "command", "exec", "builtin", "time", "stdbuf",
+            "ionice", "xargs")
+WRAPPER_VALUED = ("-u", "-g", "-n", "-I", "-P", "-L", "-d", "-E", "-s", "-a", "-k", "-c", "-p", "--signal")
+KEYWORDS = ("!", "{", "}", "if", "then", "elif", "else", "fi", "do", "done", "while", "until", "in")
+NULLS = re.compile(r"^/dev/(null|stdout|stderr|tty|fd/\d+)$")
+ASSIGN = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
+FD = re.compile(r"\d+(?=[<>])")
+OPS = re.compile(r"&>>|&&|\|\||;;|&>|>>|>\||>&|<<<|<<-|<<|<>|<&|\|&|[;&|()<>\n]")
+SEPS = (";", ";;", "&&", "||", "|", "|&", "&", "\n", "(", ")")
+REDIR_OUT = (">", ">>", ">|", "&>", "&>>", "<>")
+# Subcomandos de git que solo leen. Cualquier otro escribe en el repo (o en .git).
+GIT_READ = ("status", "diff", "log", "show", "blame", "annotate", "rev-parse", "ls-files", "ls-tree", "ls-remote",
+            "grep", "cat-file", "describe", "merge-base", "shortlog", "rev-list", "name-rev", "for-each-ref",
+            "show-ref", "show-branch", "whatchanged", "cherry", "count-objects", "var", "version", "help",
+            "check-ignore", "check-attr", "diff-tree", "diff-files", "diff-index", "range-diff", "verify-commit",
+            "verify-tag", "fsck", "archive")
+MAX_DEPTH = 8
+INTERP = ("python", "python3", "node", "deno", "bun", "ruby", "perl", "php", "lua", "Rscript", "osascript")
+
+
+class Denied(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- tokenizador de shell
+
+def lex(s):
+    # Tokens ("op", x), ("word", valor, [sustituciones]) y ("heredoc", cuerpo, delimitador_entrecomillado).
+    toks, pending, i, n = [], [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if c in " \t\r":
+            i += 1
+        elif c == "\\" and s[i + 1:i + 2] == "\n":
+            i += 2
+        elif c == "#":
+            while i < n and s[i] != "\n":
+                i += 1
+        elif c == "\n":
+            toks.append(("op", "\n"))
+            i += 1
+            for delim, strip, idx in pending:
+                body = []
+                while i < n:
+                    j = s.find("\n", i)
+                    line, i = (s[i:], n) if j < 0 else (s[i:j], j + 1)
+                    if (line.lstrip("\t") if strip else line) == delim:
+                        break
+                    body.append(line)
+                toks[idx] = ("heredoc", "\n".join(body), toks[idx][2])
+            pending = []
+        elif FD.match(s, i):
+            i = FD.match(s, i).end()  # 2>archivo, 2>&1: el descriptor no es un argumento
+        else:
+            m = OPS.match(s, i)
+            if m:
+                op, i = m.group(), m.end()
+                if op in ("<<", "<<-"):
+                    while i < n and s[i] in " \t":
+                        i += 1
+                    start = i
+                    delim, _subs, i = read_word(s, i)
+                    toks.append(("heredoc", "", any(q in s[start:i] for q in "'\"\\")))
+                    pending.append((delim, op == "<<-", len(toks) - 1))
+                else:
+                    toks.append(("op", op))
+            else:
+                word, subs, i = read_word(s, i)
+                toks.append(("word", word, subs))
+    if pending:
+        raise Denied("heredoc sin terminar")
+    return toks
+
+
+def matching(s, i, open_c, close_c):
+    # Índice tras el cierre que empareja s[i] (abre open_c), respetando comillas.
+    depth, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "'" and open_c == "(":
+            j = s.find("'", i + 1)
+            if j < 0:
+                break
+            i = j + 1
+            continue
+        if c == '"' and open_c == "(":
+            i = skip_dquote(s, i + 1)
+            continue
+        if c == open_c:
+            depth += 1
+        elif c == close_c:
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    raise Denied("paréntesis o llave sin cerrar")
+
+
+def skip_dquote(s, i):
+    n = len(s)
+    while i < n:
+        if s[i] == "\\":
+            i += 2
+        elif s[i] == '"':
+            return i + 1
+        elif s.startswith("$(", i):
+            i = matching(s, i + 1, "(", ")")
+        else:
+            i += 1
+    raise Denied("comillas sin cerrar")
+
+
+def read_word(s, i):
+    # Una palabra hasta espacio u operador; quita comillas, conserva $var y $(...) literales.
+    out, subs, n = [], [], len(s)
+    while i < n:
+        c = s[i]
+        if c in " \t\r\n" or OPS.match(s, i):
+            break
+        if c == "\\":
+            out.append(s[i + 1:i + 2])
+            i += 2
+        elif c == "'":
+            j = s.find("'", i + 1)
+            if j < 0:
+                raise Denied("comillas sin cerrar")
+            out.append(s[i + 1:j])
+            i = j + 1
+        elif c == '"':
+            j = skip_dquote(s, i + 1)
+            inner = s[i + 1:j - 1]
+            subs += substitutions(inner)
+            out.append(re.sub(r'\\(["\\$`])', r"\1", inner))
+            i = j
+        elif s.startswith("$(", i):
+            j = matching(s, i + 1, "(", ")")
+            subs.append(s[i + 2:j - 1])
+            out.append(s[i:j])
+            i = j
+        elif s.startswith("${", i):
+            j = matching(s, i + 1, "{", "}")
+            out.append(s[i:j])
+            i = j
+        elif c == "`":
+            j = s.find("`", i + 1)
+            if j < 0:
+                raise Denied("comilla invertida sin cerrar")
+            subs.append(s[i + 1:j])
+            out.append(s[i:j + 1])
+            i = j + 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out), subs, i
+
+
+def substitutions(text):
+    subs, i = [], 0
+    while i < len(text):
+        if text.startswith("$(", i):
+            j = matching(text, i + 1, "(", ")")
+            subs.append(text[i + 2:j - 1])
+            i = j
+        elif text[i] == "`":
+            j = text.find("`", i + 1)
+            if j < 0:
+                raise Denied("comilla invertida sin cerrar")
+            subs.append(text[i + 1:j])
+            i = j + 1
+        elif text[i] == "\\":
+            i += 2
+        else:
+            i += 1
+    return subs
+
+
+# ---------------------------------------------------------------- rutas
+
+def project_roots(h):
+    roots = []
+    for env in ("CLAUDE_PROJECT_DIR",):
+        if os.environ.get(env):
+            roots.append(os.path.realpath(os.environ[env]))
+    d = os.path.realpath(h.get("cwd") or os.getcwd())
+    probe = d
+    while True:
+        if os.path.exists(os.path.join(probe, ".git")):
+            roots.append(probe)
+            break
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
+    if not roots:
+        roots.append(d)
+    return roots
+
+
+STANDARD_TEMPS = ("/tmp", "/var/tmp", "/private/tmp", "/private/var/tmp")
+MACOS_TEMPS = ("/private/var/folders/", "/var/folders/")
+
+
+def temp_roots(home):
+    # Temporales del sistema. Una raíz de TMPDIR/TMP/TEMP que sea "/", el home o un ancestro suyo no cuenta.
+    found = [tempfile.gettempdir(), *STANDARD_TEMPS]
+    found += [os.environ[v] for v in ("TMPDIR", "TMP", "TEMP") if os.path.isabs(os.environ.get(v, ""))]
+    out = []
+    for raw in found:
+        r = os.path.realpath(raw)
+        system = raw in STANDARD_TEMPS or r.startswith(MACOS_TEMPS)  # temporal por usuario de macOS
+        if r in out or r in ("/", home) or (inside(home, r) and not system):
+            continue
+        out.append(r)
+    return out
+
+
+def inside(path, root):
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+class Ctx:
+    def __init__(self, h, agent):
+        self.agent = agent
+        self.projects = project_roots(h)
+        self.home = os.path.realpath(os.path.expanduser("~"))
+        self.temps = temp_roots(self.home)
+        self.cwd = os.path.realpath(h.get("cwd") or os.getcwd())
+        self.tempvars = {}
+        self.tmpdir_tainted = False
+        self.gitenv = []
+
+    def allowed_abs(self, path):
+        real = os.path.realpath(path)
+        if any(inside(real, p) for p in self.projects):
+            return False
+        temps = [t for t in self.temps if inside(real, t)]
+        if inside(real, self.home) and not any(inside(t, self.home) for t in temps):
+            return False  # un home dentro de /tmp (tests, contenedores) sigue protegido
+        return bool(temps)
+
+
+def safe_rest(rest):
+    return "$" not in rest and "`" not in rest and ".." not in rest.split("/")
+
+
+def resolve(word, cwd, ctx):
+    # Ruta absoluta de un destino, ("temp",) si cae en un temporal conocido por variable, o None si no se sabe.
+    if NULLS.match(word):
+        return ("null",)
+    m = re.match(r"^(?:\$\(\s*mktemp\b([^()`$]*)\)|`\s*mktemp\b([^`$]*)`)(.*)$", word, re.S)
+    if m and (m.group(3) == "" or m.group(3).startswith("/")) and safe_rest(m.group(3)):
+        return ("temp",) if safe_mktemp(m.group(1) or m.group(2) or "", ctx) else None
+    m = re.match(r"^\$\{?([A-Za-z_]\w*)\}?(.*)$", word, re.S)
+    if m and (m.group(2) == "" or m.group(2).startswith("/")) and safe_rest(m.group(2)):
+        name = m.group(1)
+        if name in ctx.tempvars and ctx.tempvars[name]:
+            return ("temp",)
+        if name in ("TMPDIR", "TMP", "TEMP") and not ctx.tmpdir_tainted and os.path.isabs(os.environ.get(name, "")):
+            return os.path.join(os.environ[name], m.group(2).lstrip("/"))
+        return None
+    if "$" in word or "`" in word:
+        return None
+    if word.startswith("~"):
+        word = os.path.expanduser(word)
+    glob = re.search(r"[*?\[]", word)
+    if glob:
+        word = word[:glob.start()]
+        word = word if word.endswith("/") else os.path.dirname(word) or "."
+    if os.path.isabs(word):
+        return word
+    if cwd == ("temp",):
+        return ("temp",) if safe_rest("/" + word) else None
+    if cwd is None:
+        return None
+    return os.path.join(cwd, word)
+
+
+def check_target(word, cwd, ctx, what):
+    r = resolve(word, cwd, ctx)
+    if r in (("null",), ("temp",)):
+        return
+    if r is None:
+        raise Denied(f"{what}: no se puede comprobar el destino «{word}»")
+    if not ctx.allowed_abs(r):
+        raise Denied(f"{what}: escribe en «{word}», fuera de un directorio temporal")
+
+
+# ---------------------------------------------------------------- análisis
+
+def segments(toks):
+    # (tokens, alimentado_por_pipe, separador_siguiente). Un pipe sigue valiendo tras un salto de línea o un "(".
+    seg, piped = [], False
+    for t in toks:
+        if t[0] == "op" and t[1] in SEPS:
+            if seg:
+                yield seg, piped, t[1]
+            if seg or t[1] not in ("\n", "("):
+                piped = t[1] in ("|", "|&")
+            seg = []
+        else:
+            seg.append(t)
+    if seg:
+        yield seg, piped, ""
+
+
+TEMP_VARS = ("TMPDIR", "TMP", "TEMP")
+
+
+def safe_mktemp(args, ctx):
+    # mktemp sin -p/--tmpdir=ruta ni plantilla con ruta, y sin TMPDIR/TMP/TEMP cambiados en la orden.
+    return not ctx.tmpdir_tainted and all(
+        re.fullmatch(r"-[dqtu]+|--directory|--quiet|--dry-run|--tmpdir|[\w.-]*X{3,}[\w.]*", a) for a in args.split())
+
+
+def reassigned(cmd):
+    # Nombres que la orden asigna o modifica: name=, name+=, for name, read/mapfile/readarray, printf -v, unset.
+    names = [m.group(1) for m in re.finditer(r"(?<![\w$])([A-Za-z_]\w*)\+?=", cmd)]
+    names += re.findall(r"\bfor\s+([A-Za-z_]\w*)", cmd)
+    names += re.findall(r"\bprintf\s+(?:-\S+\s+)*-v\s*([A-Za-z_]\w*)", cmd)
+    for m in re.finditer(r"\b(?:read|mapfile|readarray|unset|getopts)\b([^;&|\n)]*)", cmd):
+        names += re.findall(r"(?<![-\w$])([A-Za-z_]\w*)", m.group(1))
+    return names
+
+
+def mktemp_vars(cmd, ctx):
+    # Variables asignadas una sola vez con $(mktemp ...) o `mktemp ...` seguro y que nada más modifica.
+    names = reassigned(cmd)
+    ctx.tmpdir_tainted = any(n in TEMP_VARS for n in names)
+    trusted = {}
+    for m in re.finditer(r"(?<![\w$])([A-Za-z_]\w*)=\"?(?:\$\(\s*mktemp\b([^)]*)\)|`\s*mktemp\b([^`]*)`)", cmd):
+        trusted[m.group(1)] = names.count(m.group(1)) == 1 and safe_mktemp(m.group(2) or m.group(3) or "", ctx)
+    return trusted
+
+
+def git_env(cmd):
+    # Valores de GIT_DIR / GIT_WORK_TREE asignados en la orden (prefijo, export, env).
+    return [m.group(2) for m in re.finditer(r"(?<![\w$])(GIT_DIR|GIT_WORK_TREE)=(\"[^\"]*\"|'[^']*'|\S*)", cmd)]
+
+
+def check_command(cmd, ctx, cwd, depth=0):
+    if depth > MAX_DEPTH:
+        raise Denied("anidamiento demasiado profundo")
+    if depth == 0:
+        ctx.tempvars = mktemp_vars(cmd, ctx)
+        ctx.gitenv = [v.strip("'\"") for v in git_env(cmd)]
+    for seg, piped, after in segments(lex(cmd)):
+        cwd = check_segment(seg, piped, ctx, cwd, depth)
+        if after == ")":
+            cwd = None  # tras un subshell no se sabe en qué directorio se sigue
+    return cwd
+
+
+def check_segment(seg, piped, ctx, cwd, depth):
+    words, redirs, heredocs = [], [], []
+    k = 0
+    while k < len(seg):
+        t = seg[k]
+        if t[0] == "word":
+            for sub in t[2]:
+                check_command(sub, ctx, cwd, depth + 1)
+            words.append(t[1])
+        elif t[0] == "heredoc":
+            if not t[2]:  # delimitador sin comillas: el shell expande $(...) y `...` del cuerpo
+                for sub in substitutions(t[1]):
+                    check_command(sub, ctx, cwd, depth + 1)
+            heredocs.append(t)
+        elif t[0] == "op":
+            nxt = seg[k + 1] if k + 1 < len(seg) and seg[k + 1][0] == "word" else None
+            if nxt is not None:
+                for sub in nxt[2]:
+                    check_command(sub, ctx, cwd, depth + 1)
+            if t[1] in REDIR_OUT or (t[1] == ">&" and nxt is not None and not re.fullmatch(r"\d+|-", nxt[1])):
+                if nxt is None:
+                    raise Denied("redirección sin destino")
+                redirs.append(nxt[1])
+                k += 2
+                continue
+            if t[1] in ("<", "<&", ">&", "<<<") and nxt is not None:
+                if t[1] == "<<<":
+                    heredocs.append(("herestring", nxt[1], False))
+                elif t[1] == "<":
+                    redirs.append(("<", nxt[1]))
+                k += 2
+                continue
+        k += 1
+    for target in redirs:
+        if isinstance(target, str):
+            check_target(target, cwd, ctx, "redirección")
+    stdin_redirect = any(isinstance(r, tuple) for r in redirs)
+    return check_words(words, piped, stdin_redirect, heredocs, ctx, cwd, depth)
+
+
+def command_index(words):
+    k, xargs = 0, False
+    while k < len(words):
+        w = words[k]
+        base = basename(w)
+        if ASSIGN.match(w) or w in KEYWORDS:
+            k += 1
+        elif base in WRAPPERS:
+            xargs = xargs or base == "xargs"
+            k += 1
+            while k < len(words) and (words[k].startswith("-") or ASSIGN.match(words[k])
+                                      or (base == "timeout" and re.fullmatch(r"[\d.]+[smhd]?", words[k]))):
+                k += 2 if words[k] in WRAPPER_VALUED else 1
+        else:
+            return k, xargs
+    return None, xargs
+
+
+def basename(w):
+    return w.replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def operands(args, valued=()):
+    out, k = [], 0
+    while k < len(args):
+        a = args[k]
+        if a == "--":
+            out += args[k + 1:]
+            break
+        if a.startswith("-") and a != "-":
+            k += 2 if a in valued else 1
+            continue
+        out.append(a)
+        k += 1
+    return out
+
+
+def option_value(args, short, long):
+    for k, a in enumerate(args):
+        if a in short + long and k + 1 < len(args):
+            return args[k + 1]
+        for opt in long:
+            if a.startswith(opt + "="):
+                return a[len(opt) + 1:]
+        for opt in short:
+            if a.startswith(opt) and len(a) > len(opt) and not a.startswith("--"):
+                return a[len(opt):]
+    return None
+
+
+def check_words(words, piped, stdin_redirect, heredocs, ctx, cwd, depth):
+    k, xargs = command_index(words)
+    if k is None:
+        return cwd
+    name, args = basename(words[k]), words[k + 1:]
+    what = name
+
+    def targets(paths):
+        for p in paths:
+            check_target(p, cwd, ctx, what)
+
+    if name in ("cd", "pushd"):
+        dest = operands(args)
+        if not dest or dest[0] in ("-", "~-", "~+") or dest[0].startswith(("~-/", "~+/")) \
+                or re.fullmatch(r"[+-]\d+", dest[0]):
+            return None  # cd sin argumentos, cd -, ~- o pushd +N: no se sabe a dónde vuelve
+        r = resolve(dest[0], cwd, ctx)
+        if r in (("temp",), ("null",)):
+            return ("temp",)
+        return os.path.realpath(r) if isinstance(r, str) else None
+    if name == "popd":
+        return None
+    if xargs and (name in SHELLS or name in ("eval", "cmd", "cmd.exe") or name.lower() in PWSH):
+        raise Denied(f"xargs {name}: no se pueden revisar las órdenes que recibe")
+    if xargs and (name == "busybox" or re.sub(r"[\d.]+$", "", name) in INTERP):
+        raise Denied(f"xargs {name}: no se puede revisar lo que ejecuta")
+    if xargs and name == "find":
+        raise Denied("xargs find: no se pueden comprobar las rutas ni las acciones que recibe")
+    if name == "eval":
+        return check_command(" ".join(args), ctx, cwd, depth + 1)
+    if name in SHELLS:
+        return shell(args, piped, stdin_redirect, heredocs, ctx, cwd, depth)
+    if name.lower() in PWSH:
+        powershell(args, piped, ctx, cwd, depth)
+        return cwd
+    if name.lower() in ("cmd", "cmd.exe"):
+        for j, a in enumerate(args):
+            if a.lower() in ("/c", "/k", "/r"):
+                check_command(" ".join(args[j + 1:]), ctx, cwd, depth + 1)
+        return cwd
+    if name == "find":
+        find(args, ctx, cwd, depth)
+        return cwd
+    if name == "git":
+        git(args, ctx, cwd, xargs)
+        return cwd
+    every = {"rm", "rmdir", "unlink", "touch", "mkdir", "shred", "mv", "tee", "truncate", "gzip", "gunzip", "bzip2",
+             "xz", "unxz", "zstd"}
+    if xargs and (name in every or name in ("sed", "perl", "ruby", "chmod", "chown", "chgrp", "cp", "install", "ln",
+                                            "rsync", "scp", "dd", "tar", "unzip", "patch", "curl", "wget",
+                                            "mktemp", "find")):
+        raise Denied(f"xargs {name}: no se pueden comprobar los archivos que recibe")
+    if name in every:
+        targets(operands(args, ("-s", "--size", "-m", "--mode", "--suffix", "-S")))
+    elif name in ("chmod", "chown", "chgrp"):
+        targets(operands(args, ("--reference",))[1:])
+    elif name in ("cp", "install", "ln", "rsync", "scp"):
+        t = option_value(args, ["-t"], ["--target-directory"])
+        ops = operands(args, ("-t", "--target-directory", "-m", "--mode", "-o", "-g", "-S", "--suffix", "-e"))
+        if t is not None:
+            targets([t])
+        elif ops:
+            targets([ops[-1]] if len(ops) > 1 or name != "ln" else ["."])
+    elif name == "dd":
+        targets([a[3:] for a in args if a.startswith("of=")])
+    elif name == "sed":
+        if any(a.startswith(("-i", "--in-place")) or re.fullmatch(r"-[a-zA-Z]*i[a-zA-Z.]*", a) for a in args):
+            script_given = any(a in ("-e", "-f", "--expression", "--file") or a.startswith(("--expression=",
+                               "--file=")) for a in args)
+            ops = operands(args, ("-e", "-f", "--expression", "--file", "-l"))
+            targets(ops if script_given else ops[1:])
+    elif name in ("perl", "ruby"):
+        if any(re.fullmatch(r"-[a-zA-Z]*i\S*", a) for a in args):
+            targets(operands(args, ("-e", "-E", "-M", "-I")))
+    elif name == "tar":
+        tar(args, targets, cwd)
+    elif name in ("unzip",):
+        d = option_value(args, ["-d"], [])
+        targets([d if d is not None else "."])
+    elif name == "patch":
+        d = option_value(args, ["-d"], ["--directory"])
+        targets([d if d is not None else "."])
+    elif name == "curl":
+        out = [option_value(args, ["-o"], ["--output"])]
+        if any(a in ("-O", "--remote-name", "--remote-name-all") or re.fullmatch(r"-[a-zA-Z]*O[a-zA-Z]*", a)
+               for a in args):
+            out.append(option_value(args, [], ["--output-dir"]) or ".")
+        targets([o for o in out if o is not None and o != "-"])
+    elif name == "wget":
+        o = option_value(args, ["-O"], ["--output-document"])
+        if o != "-":
+            targets([o if o is not None else (option_value(args, ["-P"], ["--directory-prefix"]) or ".")])
+    elif name == "mktemp":
+        d = option_value(args, ["-p"], ["--tmpdir"])
+        tpl = [a for a in operands(args, ("-p", "--suffix")) if "/" in a]
+        targets(([d] if d else []) + tpl)
+    return cwd
+
+
+def tar(args, targets, cwd):
+    first = args[0] if args else ""
+    flags = first if first and not first.startswith("-") else ""
+    flags += "".join(a[1:] for a in args if re.fullmatch(r"-[a-zA-Z]+", a))
+    longs = [a for a in args if a.startswith("--")]
+    if "x" in flags or any(a in ("--extract", "--get") for a in longs):
+        d = option_value(args, ["-C"], ["--directory"])
+        targets([d if d is not None else "."])
+    elif set(flags) & set("cruA") or any(a in ("--create", "--append", "--update") for a in longs):
+        f = option_value(args, [], ["--file"])
+        if f is None:
+            for k, a in enumerate(args):
+                cluster = a if k == 0 and not a.startswith("-") else (a[1:] if re.fullmatch(r"-[a-zA-Z]+", a) else "")
+                if "f" in cluster:
+                    rest = [x for x in args[k + 1:] if not x.startswith("-")]
+                    f = rest[0] if rest else None
+                    break
+        if f is not None and f != "-":
+            targets([f])
+
+
+def shell(args, piped, stdin_redirect, heredocs, ctx, cwd, depth):
+    j = 0
+    while j < len(args) and re.fullmatch(r"[-+][a-zA-Z]+|--[\w-]+", args[j]):
+        if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", args[j]):
+            if j + 1 < len(args):
+                check_command(args[j + 1], ctx, cwd, depth + 1)
+            return cwd  # el shell hijo no cambia el directorio de este
+        j += 2 if args[j] in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file") else 1
+    script = [a for a in args[j:] if a not in ("-", "/dev/stdin")]
+    if script:
+        return cwd  # script: no se ve (hueco conocido)
+    for h in heredocs:
+        check_command(h[1], ctx, cwd, depth + 1)
+    if heredocs:
+        return cwd
+    if piped or stdin_redirect:
+        raise Denied("un shell que lee órdenes de un pipe o de stdin no se puede revisar")
+    return cwd
+
+
+def powershell(args, piped, ctx, cwd, depth):
+    for j, a in enumerate(args):
+        if not a.startswith(("-", "/")):
+            continue
+        name = a.lstrip("-/").lower()
+        if name in ("e", "ec") or (name.startswith("en") and "encodedcommand".startswith(name)):
+            try:
+                code = base64.b64decode(args[j + 1], validate=True).decode("utf-16-le")
+            except Exception:
+                raise Denied("pwsh -EncodedCommand ilegible")
+            check_command(code, ctx, cwd, depth + 1)
+            return
+        if name and "command".startswith(name):
+            body = " ".join(args[j + 1:])
+            if body.strip() in ("", "-"):
+                raise Denied("pwsh que lee órdenes de stdin no se puede revisar")
+            check_command(body, ctx, cwd, depth + 1)
+            return
+    if piped:
+        raise Denied("pwsh que lee órdenes de un pipe no se puede revisar")
+
+
+def find(args, ctx, cwd, depth):
+    roots = []
+    for a in args:
+        if a.startswith(("-", "(", "!")) or a in (")",):
+            break
+        roots.append(a)
+    roots = roots or ["."]
+    for k, a in enumerate(args):
+        if a == "-delete":
+            for r in roots:
+                check_target(r, cwd, ctx, "find -delete")
+        if a in ("-exec", "-execdir", "-ok", "-okdir"):
+            end = k + 1
+            while end < len(args) and args[end] not in (";", "+", "\\;"):
+                end += 1
+            inner = [roots[0] if x == "{}" else x for x in args[k + 1:end]]
+            if inner:
+                check_words(inner, False, False, [], ctx, cwd, depth + 1)
+        if a in ("-fprint", "-fprint0", "-fprintf", "-fls") and k + 1 < len(args):
+            check_target(args[k + 1], cwd, ctx, f"find {a}")
+
+
+def git(args, ctx, cwd, xargs=False):
+    j, gitdir, dirs = 0, cwd, []
+    while j < len(args) and args[j].startswith("-"):
+        a = args[j]
+        if a == "-C" and j + 1 < len(args):
+            r = resolve(args[j + 1], gitdir, ctx)
+            gitdir = r if r == ("temp",) else (os.path.realpath(r) if isinstance(r, str) else None)
+        elif a.startswith(("--git-dir", "--work-tree")):
+            dirs.append((a.split("=", 1)[0], a.split("=", 1)[1] if "=" in a else (args[j + 1] if j + 1 < len(args) else "")))
+        j += 2 if a in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env") else 1
+    if j >= len(args) or (xargs and not re.fullmatch(r"[a-z][a-z-]*", args[j])):
+        if xargs:
+            raise Denied("xargs git: no se ve el subcomando")
+        return
+    sub, rest = args[j], args[j + 1:]
+    out = option_value(rest, [], ["--output"])
+    if out is not None and sub not in ("archive", "format-patch"):
+        check_target(out, gitdir, ctx, f"git {sub} --output")
+    if sub == "archive":
+        out = option_value(rest, ["-o"], ["--output"])
+        if out is not None:
+            check_target(out, gitdir, ctx, "git archive -o")
+        return
+    if sub == "format-patch" and "--stdout" not in rest:
+        out = option_value(rest, ["-o"], ["--output-directory"])
+        check_target(out if out is not None else ".", gitdir, ctx, "git format-patch")
+        return
+    if sub in GIT_READ or git_read_only(sub, rest):
+        return
+    # Subcomando que escribe: el repo que toca viene de --git-dir/--work-tree, GIT_DIR/GIT_WORK_TREE o el cwd.
+    for opt, value in dirs:
+        check_target(value, cwd, ctx, "git " + opt)
+    for value in ctx.gitenv:
+        check_target(value, cwd, ctx, "git con GIT_DIR/GIT_WORK_TREE")
+    if sub in ("clone", "init"):
+        ops = operands(rest, ("-b", "--branch", "-o", "--origin", "--depth", "--template", "--separate-git-dir",
+                              "-c", "--config", "--reference", "-u", "--upload-pack", "--filter"))
+        dest = ops[-1] if (sub == "clone" and len(ops) > 1) or (sub == "init" and ops) else "."
+        check_target(dest, gitdir, ctx, f"git {sub}")
+        return
+    if gitdir == ("temp",) or (isinstance(gitdir, str) and ctx.allowed_abs(gitdir)):
+        return
+    raise Denied(f"git {sub} modifica el repositorio")
+
+
+def git_read_only(sub, rest):
+    ops = operands(rest, ("--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort",
+                          "--format", "--color", "--column"))
+    flags = [a for a in rest if a.startswith("-")]
+    if sub == "branch":
+        listing = {"-a", "--all", "-r", "--remotes", "-l", "--list", "-v", "-vv", "--verbose", "--show-current",
+                   "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--no-color"}
+        return all(f.split("=", 1)[0] in listing or f.startswith(("--sort", "--format", "--color", "--column"))
+                   for f in flags) and (not ops or bool({"-l", "--list"} & set(flags)))
+    if sub == "tag":
+        return not ops or bool({"-l", "--list", "-n", "--contains", "--points-at"} & {f.split("=", 1)[0] for f in flags})
+    if sub in ("stash", "worktree", "notes", "submodule", "bisect", "sparse-checkout"):
+        return bool(rest) and rest[0] in ("list", "show", "status", "log", "summary")
+    if sub == "apply":
+        return "--apply" not in rest and any(a in ("--check", "--stat", "--numstat", "--summary") for a in rest)
+    if sub == "remote":
+        return not rest or rest[0] in ("-v", "--verbose", "show", "get-url")
+    if sub == "reflog":
+        return not rest or rest[0] in ("show",) or not rest[0] in ("expire", "delete", "drop")
+    if sub == "config":
+        return any(a in ("--get", "--get-all", "--get-regexp", "--list", "-l", "--get-urlmatch", "get", "list")
+                   or a.startswith("--get") for a in rest) or (len(operands(rest, ("-f", "--file", "--type",
+                                                                                     "--default", "--blob"))) == 1
+                                                              and not any(a.startswith(("--unset", "--add",
+                                                                                        "--replace", "--rename",
+                                                                                        "--remove", "-e",
+                                                                                        "--edit")) for a in rest))
+    return False
+
+
+# ---------------------------------------------------------------- entrada
+
+def deny(reason, worker=True):
+    tip = (": este worker es de solo lectura; para pruebas, copia el repo a un directorio de mktemp -d y trabaja "
+           "allí (d=$(mktemp -d); git archive HEAD | tar -x -C \"$d\")") if worker else ""
+    print(f"guard-workers: {reason}. Bloqueado por ~/.claude/hooks/guard-workers{tip}.", file=sys.stderr)
+    sys.exit(2)
+
+
+def main():
+    try:
+        h = json.loads(sys.stdin.read())
+        if not isinstance(h, dict):
+            raise ValueError("no es un objeto JSON")
+    except Exception:
+        deny("entrada ilegible (falla cerrado, ADR 0013)", worker=False)
+    agent = h.get("agent_type")
+    if agent not in READONLY:
+        sys.exit(0)
+    try:
+        tool, inp = h.get("tool_name"), h.get("tool_input")
+        if not isinstance(inp, dict):
+            raise ValueError("tool_input no es un objeto")
+        ctx = Ctx(h, agent)
+        if tool in WRITE_TOOLS:
+            path = inp.get(WRITE_TOOLS[tool])
+            if not isinstance(path, str) or not path:
+                raise Denied(f"{tool} sin ruta")
+            path = path if os.path.isabs(path) else os.path.join(ctx.cwd, path)
+            if not ctx.allowed_abs(path):
+                raise Denied(f"{tool} en «{path}», fuera de un directorio temporal")
+        elif tool == "Bash":
+            cmd = inp.get("command")
+            if not isinstance(cmd, str):
+                raise ValueError("command no es texto")
+            check_command(cmd, ctx, ctx.cwd)
+    except Denied as e:
+        deny(f"{agent}: {e}")
+    except Exception:
+        deny(f"{agent}: error interno (falla cerrado, ADR 0013)")
+    sys.exit(0)
+
+
+main()

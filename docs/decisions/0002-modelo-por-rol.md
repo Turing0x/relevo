@@ -8,7 +8,7 @@ Facturación por suscripción Max/Pro: lo que se optimiza es la cuota y la venta
 ## Decisión
 | Worker | Modelo | effort | maxTurns |
 |---|---|---|---|
-| `clasificador`, `Explore`, `rapido` | haiku | low | 3 / 20 / 15 |
+| `clasificador`, `Explore`, `rapido` | haiku | low | 3 / 20 / 25 |
 | `implementador` | sonnet | medium | 40 |
 | `arquitecto` | opus | medium | 45 |
 | `verificador` | opus | medium | 35 |

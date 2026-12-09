@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -178,6 +179,60 @@ class StatsTests(unittest.TestCase):
         output = self.run_stats()
         self.assertIn("Por nivel", output)
         self.assertIn("n=1", next(x for x in output.splitlines() if x.startswith("  ? ")))
+
+    def test_time_share_column(self) -> None:
+        self.write_log(
+            [
+                self.record("rapido", turns=1, dur_s=30),
+                self.record("implementador", turns=2, dur_s=90),
+                self.record("implementador", turns=3, dur_s=None),
+            ]
+        )
+        output = self.run_stats()
+        self.assertIn("t%", output)
+        self.assertEqual(self.row(output, "rapido")[8], "25")
+        self.assertEqual(self.row(output, "implementador")[8], "75")
+
+    def test_agents_outside_relevo_are_marked(self) -> None:
+        self.write_log([self.record("general-purpose", turns=1, status="SIN_ESTADO"), self.record(turns=2)])
+        output = self.run_stats()
+        self.assertEqual(self.row(output, "general-purpose")[0], "general-purpose*")
+        self.assertEqual(self.row(output, "rapido")[0], "rapido")
+        self.assertIn("* no es un worker de relevo", output)
+        self.write_log([self.record()])
+        self.assertNotIn("no es un worker", self.run_stats())
+
+    def test_rejections_per_reason_and_unknown_reasons(self) -> None:
+        self.write_log(
+            [
+                self.record("verificador", turns=1, nivel="2", motivo="obligatorio", status="RECHAZADO"),
+                self.record("verificador", turns=2, nivel="2", motivo="obligatorio", status="APROBADO"),
+                self.record("verificador", turns=3, nivel="2", motivo="riesgo-2-5", status="APROBADO"),
+                self.record("verificador", turns=4, nivel="2", motivo="riesgo-alto", status="RECHAZADO"),
+                self.record("verificador", turns=5, nivel="2", motivo="arquitecto-multitramo", status="APROBADO"),
+            ]
+        )
+        lines = self.run_stats().splitlines()
+        level_2 = next(x for x in lines if x.startswith("  2 "))
+        self.assertIn("obligatorio:2(R:1)", level_2)
+        self.assertIn("riesgo-2-5:1 ", level_2 + " ")
+        unknown = next(x for x in lines if "motivos fuera de" in x)
+        self.assertIn("riesgo-alto:1", unknown)
+        self.assertIn("arquitecto-multitramo:1", unknown)
+        self.assertNotIn("obligatorio", unknown)
+        self.assertNotIn("riesgo-2-5", unknown)
+
+    def test_known_reasons_match_the_policy(self) -> None:
+        # MOTIVOS in stats.py must list the slugs of policy.md §5.2 plus `escalado` from the verificador contract.
+        stats = STATS.read_text(encoding="utf-8")
+        start = stats.index("MOTIVOS = (")
+        listed = set(re.findall(r'"([a-z-]+)"', stats[start : stats.index(")", start)]))
+        policy = (ROOT / "orchestrator" / "policy.md").read_text(encoding="utf-8")
+        brief = next(x for x in policy.splitlines() if "`motivo` (slug:" in x)
+        slugs = set(re.findall(r"`([a-z]+(?:-[a-z0-9]+)*)`", brief.split("`motivo` (slug:", 1)[1].split(")", 1)[0]))
+        slugs.discard("riesgo-3")  # example of the riesgo-N family, matched by pattern
+        self.assertEqual(listed, slugs | {"escalado"})
+        self.assertIn("`escalado`", (ROOT / "agents" / "verificador.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ Ficha del worker `arquitecto` del orquestador. Términos en [../GLOSSARY.md](../
 ## Rol
 Entrega diagnóstico o diseño, no código masivo (`~/.claude/agents/arquitecto.md:9`):
 - Bug: reproduce, aísla la causa raíz con evidencia `archivo:línea` y propone un fix mínimo (`:10`).
-- Diseño: máximo 3 opciones, una recomendación, riesgos y un plan en tramos para `implementador` con archivos, criterios y verificación por tramo (`:11`).
+- Diseño: máximo 3 opciones, una recomendación, riesgos y un plan en tramos para `implementador` con archivos, criterios, verificación y `depende de` por tramo, el máximo de tramos independientes (≤~200 líneas y ≤5 archivos cada uno) agrupados en olas y un solo tramo dueño por archivo compartido (`:11`).
 - Replan: corrige la causa, actualiza el mismo archivo de plan y marca qué tramos cambian (`:12`).
 
 NO edita código salvo que el brief lo pida; solo escribe `.claude/work/plan-<tarea>.md` (`:13`). NO ejecuta acciones sensibles (`:13`). NO lanza subagentes (`disallowedTools: Agent`, `:7`).
@@ -25,6 +25,7 @@ Máximo 1 llamada por tarea, incluido el replan, salvo aprobación del usuario (
 El brief; en un replan, también los hallazgos y el plan previo si existe (`~/.claude/orchestrator/policy.md:19`). Ve CLAUDE.md de usuario y de proyecto. NO ve el historial del chat. Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).
 
 ## Output
+Su salida final sigue siempre el contrato de abajo. Lo que escribe en archivos va en formato para modelos (`~/.claude/orchestrator/policy.md` §10, `~/.claude/agents/arquitecto.md:20`), salvo «formato humano» en el brief.
 Texto de ≤8 líneas (`~/.claude/agents/arquitecto.md:14-19`): `ESTADO: OK | PENDIENTE_APROBACION: <acción>`, `Plan:` (ruta), `Conclusión:`, `Tramos:`, `Riesgos:`. El contenido completo va en el archivo de plan. No tiene `ESCALAR` ni `AMPLIAR` en su contrato. Schema: [../contracts/arquitecto-output.schema.json](../contracts/arquitecto-output.schema.json).
 
 ## Tools y permisos
@@ -51,7 +52,7 @@ Output:
 ESTADO: OK
 Plan: .claude/work/plan-pagos-idempotencia.md
 Conclusión: añadir clave de idempotencia por pedido y comprobarla antes de cobrar.
-Tramos: 2 — modelo+migración, servicio de cobro
+Tramos: 2 en 2 olas — modelo+migración, servicio de cobro
 Riesgos: la migración toca la colección de pedidos (acción sensible).
 ```
 

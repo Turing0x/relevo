@@ -13,7 +13,7 @@ Contexto: `~/LocalProjects/4CaminosStore/.claude/orchestrator.md` existe, con ve
 | 4 | `implementador` (sonnet, medium) | `ESTADO: OK`, 3 archivos, `pnpm --dir backend test → passed` | `~/.claude/agents/implementador.md:15-20` |
 | 5 | Hook `orch-telemetry` | Registra `{"agent":"implementador","status":"OK",...}` | `~/.claude/hooks/orch-telemetry` |
 | 6 | Router | Gate determinista: test, lint y build del backend → verde | `policy.md:47` |
-| 7 | Router → `verificador` | Nivel 2 con motivo `obligatorio`: pedidos/stock es ruta "verificador obligatorio". Recibe la petición literal, los criterios, los archivos, el nivel y el gate 1; no el razonamiento | `policy.md:48`, `:53` |
+| 7 | Router → `verificador` | Nivel 1 con motivo `obligatorio`: el diff toca pedidos/stock, ruta "verificador obligatorio". Recibe la petición literal, los criterios, los archivos, el nivel y el gate 1; no el razonamiento | `policy.md:48`, `:53` |
 | 8 | `verificador` (opus, medium) | `VEREDICTO: RECHAZADO`, `Causa: implementación`: el límite no se aplica al actualizar una línea existente del carrito | `~/.claude/agents/verificador.md:18-20` |
 | 9 | Router | Tabla A, regla 6: re-brief al mismo ejecutor con los hallazgos. Ciclo 1 de 2 | `policy.md:20`, `:36` |
 | 10 | `implementador` | `ESTADO: OK` con la corrección y un test nuevo | — |

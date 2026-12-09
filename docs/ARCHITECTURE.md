@@ -8,16 +8,17 @@ El orquestador reparte el trabajo de una sesión de Claude Code entre tres famil
 
 - **Aislamiento de contexto.** Las lecturas ruidosas (búsquedas amplias, logs, salida de tests) ocurren en un worker y al router solo vuelve un reporte corto (`~/.claude/orchestrator/policy.md:7`, `:44`).
 - **Revisión independiente.** Un `verificador` con contexto limpio revisa el trabajo sin ver el razonamiento de quien lo hizo (`~/.claude/orchestrator/policy.md:48-53`).
-- **Paralelismo real** cuando los tramos tocan archivos disjuntos (`~/.claude/orchestrator/policy.md:30`, `:37`).
+- **Paralelismo real**: la petición se parte en subtareas y las independientes, con archivos disjuntos, van en olas de hasta 4 workers (`~/.claude/orchestrator/policy.md:30`, `:37`).
+- **Coste.** La búsqueda amplia y el trabajo mecánico van a haiku (`Explore`, `rapido`), mucho más barato que la sesión principal (`~/.claude/orchestrator/policy.md:7`).
 
 Su naturaleza: **no es un programa.** Es texto en lenguaje natural que el modelo de la sesión principal interpreta (`~/.claude/CLAUDE.md` (línea `@orchestrator/policy.md`) importa `~/.claude/orchestrator/policy.md`). Claude Code solo impone por sí mismo los permisos y los hooks (ver [Invariantes](#invariantes)).
 
 ## Cuándo NO usarlo (delegar)
 
-La política ordena trabajar en línea, sin worker, cuando delegar no aporta ninguno de los tres motivos anteriores (`~/.claude/orchestrator/policy.md:7`):
+La política ordena trabajar en línea, sin worker, cuando delegar no aporta ninguno de los motivos anteriores (`~/.claude/orchestrator/policy.md:7`):
 
-- Búsquedas de ≤3 archivos conocidos.
-- Tareas mecánicas de ≤2 archivos con salida corta.
+- Búsquedas de ≤2 archivos conocidos en 1 lote de ≤2 llamadas.
+- Tareas mecánicas de 1 archivo, ≤10 líneas y salida corta.
 - Implementaciones de ≤2 archivos, complejidad ≤2 y riesgo no alto.
 
 Detalle en [routing.md](routing.md). Motivo registrado: "un worker arranca en frío y pierde contexto" (`~/.claude/orchestrator/policy.md:7`); ver [decisions/0003-delegar-por-motivo.md](decisions/0003-delegar-por-motivo.md).
@@ -32,6 +33,7 @@ Detalle en [routing.md](routing.md). Motivo registrado: "un worker arranca en fr
 | Permisos | `~/.claude/settings.json` `permissions.ask`/`deny` | Sí |
 | Hook `block-force-push` | `~/.claude/hooks/block-force-push` (PreToolUse Bash) | Sí: bloquea (exit 2) |
 | Hook `guard-secrets` | `~/.claude/hooks/guard-secrets` (PreToolUse Bash, Grep, Read) | Sí: pide confirmación (`ask`) |
+| Hook `guard-workers` | `~/.claude/hooks/guard-workers` (PreToolUse Write, Edit, MultiEdit, NotebookEdit, Bash; solo con `agent_type` `verificador`, `Explore` o `clasificador`) | Sí: bloquea (exit 2) escrituras fuera de un temporal ([ADR 0013](decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)) |
 | Hook `orch-telemetry` | `~/.claude/hooks/orch-telemetry` (SubagentStop, async) | Sí: escribe el log cuando el worker termina con un reporte (no en `maxTurns`, error de API ni en `claude -p`; ver [failure-modes.md](failure-modes.md)) |
 | Hook `orch-resume` | `~/.claude/hooks/orch-resume` (SessionStart `compact` y `resume`, timeout 5 s) | Sí: imprime el logbook activo y la salida llega al contexto del router (E2E `tests/e2e/`, Claude Code 2.1.312) |
 | Logbook de tarea | `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`) | No (lo escribe y lee el router) |
@@ -65,6 +67,7 @@ flowchart TD
     R -->|consolidación final| U
     H1[[block-force-push]] -.bloquea.-> R & RA & I & A & V
     H2[[guard-secrets]] -.pide OK.-> R & E & RA & I & A & V
+    H4[[guard-workers]] -.solo lectura.-> E & V & C
     H3[[orch-telemetry]] -.al terminar cada worker.-> LOG[(log.jsonl)]
 ```
 
@@ -96,10 +99,10 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 | Ningún worker supera effort `medium`. | CI: `EffortCapTests` sobre los archivos del repo; una instalación o un agente de proyecto pueden divergir | `~/.claude/agents/*.md:5`, `~/.claude/orchestrator/policy.md:37` |
 | `clasificador` y `Explore` nunca ven CLAUDE.md. | Claude Code (`omitClaudeMd: true`) | `~/.claude/agents/clasificador.md:8`, `~/.claude/agents/Explore.md:8` |
 | `clasificador` nunca ejecuta comandos ni edita. | Claude Code (`tools: Read, Grep, Glob`) | `~/.claude/agents/clasificador.md:7` |
-| Nunca se ejecuta un force push ni un borrado remoto de rama vía Bash. | Claude Code: `permissions.deny` + hook `block-force-push` (exit 2) | `~/.claude/settings.json:7-10`, `~/.claude/hooks/block-force-push:40-43` |
+| Nunca se ejecuta un force push ni un borrado remoto de rama vía Bash. | Claude Code: `permissions.deny` + hook `block-force-push` (exit 2; también ante alias de git, `GIT_CONFIG_*` o un shell que lee de un pipe; falla cerrado) | `~/.claude/settings.json:7-10`, `~/.claude/hooks/block-force-push` |
 | Siempre se pide confirmación humana antes de una referencia explícita a `.env`, claves o credenciales en Bash, Grep o Read. | Claude Code: hook `guard-secrets` + `Read(**/.env*)`/`Edit(**/.env*)` en `ask` | `~/.claude/hooks/guard-secrets`, `~/.claude/settings.json:51`, `:55` |
 | Se registra una línea de telemetría cuando un worker con nombre y transcript termina con un reporte. No hay línea si se detiene por `maxTurns` o por un error de API (no se dispara `SubagentStop`), ni en `claude -p`, que sale antes de que corra el hook `async` (E2E con Claude Code 2.1.312). | Claude Code: hook `SubagentStop` | `~/.claude/settings.json:81-91`, `~/.claude/hooks/orch-telemetry:86-87` |
-| `Explore`, `verificador` nunca editan archivos. | Solo prompt: ambos tienen `Bash`, que puede escribir | `~/.claude/agents/Explore.md:7`, `:10`; `~/.claude/agents/verificador.md:7`, `:12` |
+| `Explore`, `verificador` nunca editan archivos. | Claude Code: hook `guard-workers` (exit 2) para las herramientas de escritura y las escrituras por Bash que reconoce, salvo en un temporal fuera del proyecto. No cubre intérpretes, scripts ni lo que escriban los tests ([ADR 0013](decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)) | `~/.claude/hooks/guard-workers`, `~/.claude/agents/Explore.md:10`, `~/.claude/agents/verificador.md:12` |
 | Nunca se lanza `verificador` sobre un gate determinista en rojo. | Solo política | `~/.claude/orchestrator/policy.md:47` |
 | El `verificador` nunca recibe el razonamiento del implementador. | Solo política | `~/.claude/orchestrator/policy.md:53` |
 | Nunca más de 1 llamada a `arquitecto` ni más de 2 ciclos por tarea sin aprobación. | Solo política; el contador vive en el logbook `estado.md` y `orch-resume` lo reinyecta tras compactar o reanudar | `~/.claude/orchestrator/policy.md:35-36`, `:38` |
@@ -110,7 +113,7 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 
 | Estado | Dónde vive | Quién lo lee |
 |---|---|---|
-| Contadores de presupuesto (llamadas a `arquitecto`, ciclos), tramos, último veredicto y siguiente paso | Contexto del router y, si la tarea usa `arquitecto`, tiene más de un tramo o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
+| Contadores de presupuesto (llamadas a `arquitecto`, ciclos), tramos o subtareas con ola y `depende de`, último veredicto y siguiente paso | Contexto del router y, si la tarea usa `arquitecto`, tiene más de un tramo o subtarea o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
 | Plan y reportes largos | `<raíz git>/.claude/work/` | Router y workers por ruta |
 | Telemetría | `~/.claude/orchestrator/log.jsonl` | Solo `stats.py` / `/orch-stats`; el router no la consulta al enrutar |
 | Memoria persistente de workers | No existe (ningún worker declara `memory:`) | — |

@@ -1,10 +1,10 @@
 # Orquestador de modelos (política global)
-> Si eres SUBAGENTE (worker): ignora §0-3, §5, §7 y §9. Sigue solo tu brief, §4, §6 y §6bis. No lances subagentes.
+> Si eres SUBAGENTE (worker): ignora §0-3, §5, §7 y §9. Sigue solo tu brief, §4, §6, §6bis y §10. No lances subagentes.
 
 Sesión principal = router.
 
 ## 0. Principio
-Delegar solo por aislamiento de contexto (lectura ruidosa), revisión independiente o paralelismo real. Si no, en línea: un worker arranca en frío y pierde contexto.
+Delegar solo por aislamiento de contexto (lectura ruidosa), revisión independiente, paralelismo real o coste: la búsqueda amplia y el trabajo mecánico van a haiku (`Explore`, `rapido`), que los hace igual de bien y mucho más barato que la sesión principal. Si no, en línea: un worker arranca en frío y pierde contexto.
 
 ## 1. Clasificar
 Si la sesión principal es opus: clasifica en línea. Si no: lanza `clasificador` (haiku); JSON ausente o incoherente → clasifica tú.
@@ -17,45 +17,45 @@ riesgo final = max(clasificador, tu juicio, disparadores de §6 por palabra clav
 3. ESCALAR de `rapido` → `implementador`. `Explore` insuficiente → seguir en línea. Trabajo en línea que excede su fila de B → reclasificar con B.
 4. Veredicto de `verificador` en tarea `revision` → §7 (A5/A6 solo si esta tarea produjo código).
 5. ESCALAR de `implementador`, o RECHAZADO con `Causa: diseño` → replan: `arquitecto` con hallazgos (+ plan previo si existe). Si `arquitecto` ya se usó → AskUserQuestion para otra llamada; sin permiso → parar y reportar.
-6. RECHAZADO con `Causa: implementación` o dudosa → re-brief al mismo ejecutor (worker o en línea) con los hallazgos.
-7. Éxito: OK de `Explore`, o de `rapido` sin cambios de código → seguir en línea con su resultado; OK de `arquitecto` → `implementador` por tramo; código terminado (worker o en línea) → §5; §5 superado → §7.
+6. RECHAZADO con `Causa: implementación` o dudosa → re-brief al mismo ejecutor (worker o en línea) con los hallazgos; con subtareas, solo a las que tienen bloqueantes, en paralelo si son varias.
+7. Éxito: OK de `Explore`, o de `rapido` sin cambios de código → seguir en línea con su resultado; OK de `arquitecto` → `implementador` por tramo, por olas (§3); código terminado (worker o en línea) → §5; §5 superado → §7.
 
 **B. Ruta inicial por tipo** (generada desde `orchestrator/routing.json`; copia en `agents/clasificador.md`)
 <!-- relevo:routing:begin -->
 | Tipo | En línea si… | Si no |
 |---|---|---|
 | revision | — | `verificador` |
-| busqueda | ≤3 archivos conocidos y cabe en 1 lote de ≤3 llamadas (~10k tokens) | `Explore` (haiku); también si en línea ya van >5 búsquedas secuenciales |
-| mecanica (incluye ejecutar tests/build y acciones de §6 puras) | ≤2 archivos y salida corta | `rapido` (haiku) |
-| arquitectura, bug_dificil | — | `arquitecto` → plan → `implementador` por tramo (paralelo si archivos disjuntos) |
-| implementacion (incluye escribir tests) | ≤2 archivos, complejidad ≤2, riesgo no alto | complejidad ≥4 o >5 archivos → como arquitectura; resto → `implementador` (sonnet) |
+| busqueda | ≤2 archivos conocidos y cabe en 1 lote de ≤2 llamadas (~10k tokens) | `Explore` (haiku); también si en línea ya van >3 búsquedas secuenciales |
+| mecanica (incluye ejecutar tests/build y acciones de §6 puras) | ≤1 archivo, ≤10 líneas y salida corta | `rapido` (haiku) |
+| arquitectura, bug_dificil | — | `arquitecto` → plan → `implementador` por tramo (por olas en paralelo, §3) |
+| implementacion (incluye escribir tests) | ≤2 archivos, complejidad ≤2, riesgo no alto | partir antes en subtareas (§3) y aplicar esta fila a cada una: diseño que decidir, complejidad ≥4 o >5 archivos → como arquitectura; resto → `implementador` (sonnet), uno por subtarea |
 <!-- relevo:routing:end -->
 
 ## 3. Presupuesto
 - Máx 1 llamada a `arquitecto` por tarea (incluido replan) salvo aprobación del usuario.
 - Máx 2 ciclos implementar→verificar; todo RECHAZADO cuenta y el replan no reinicia el contador. Tras el 2º: parar y reportar. Tras un RECHAZADO con `Causa: implementación` o dudosa, el `verificador` del 2º ciclo va en `modo: recheck` con `recheck_findings` (los bloqueantes previos) y revisa solo esos; un hallazgo nuevo sale como advertencia, no consume ni abre ciclo y va a §7 como pendiente del usuario. Tras replan (A5) la revisión es completa.
-- Paralelizar workers solo si tocan archivos disjuntos y son unidades de comportamiento independientes (~100+ líneas cada una); código, tests y docs de una misma unidad van juntos en el mismo worker. `maxTurns` de cada agente = tope por llamada; `effort` máximo `medium` en todo worker.
-- Logbook: crea `.claude/work/<tarea>/estado.md` (raíz git) si la tarea usa `arquitecto`, tiene más de un tramo o no se podría retomar solo con la petición y el diff. Campos: petición literal, ruta, `arquitecto: N/1`, `ciclos: N/2`, tramos con estado, último veredicto, siguiente paso. Actualízalo tras cada worker, gate o veredicto; al cerrar (§7), última línea `estado: cerrada`. Tras compactar o reanudar (hook `orch-resume`), sus contadores mandan sobre la memoria del chat y nunca bajan. Sin repo git: no se crea.
+- **Descomponer antes de delegar:** si la petición enumera cosas distintas o toca funcionalidades o módulos separables, pártela primero en subtareas con objetivo, superficie, criterios y `depende de` (otras subtareas o ninguna), y aplica B a cada subtarea, no a la petición entera. `arquitecto` solo si hay diseño que decidir o una subtarea de >5 archivos o complejidad ≥4 no se puede partir sin diseño; sus tramos son las subtareas. Cada subtarea independiente es un worker, y si es mecánica (fila `mecanica` de B: renombrar, mover, imports, boilerplate, textos, config, docs descriptivas, fixtures) es `rapido`; solo se juntan subtareas triviales (cabrían en línea según B) hasta el tamaño de una normal, y nunca hasta dejar en un worker dos grupos independientes que no lo son. Una subtarea de más de ~200 líneas o 5 archivos se parte otra vez antes de pensar en `arquitecto` (si no se parte, el worker llega al tope de `maxTurns`). Código, tests y docs (si tocan, §10) de una subtarea van en el mismo worker. **Paralelizar por olas:** las subtareas sin dependencias pendientes y con superficies disjuntas forman una ola; lanza sus workers en el mismo mensaje, máx 4 a la vez, y las que sobren entran según se libera un hueco. Cuentan como compartidos aunque no se nombren: índices o barrels, registro de rutas, config, lockfiles, migraciones numeradas, snapshots y fixtures comunes; cada uno tiene una sola subtarea dueña. La ola se cierra cuando terminan todos sus workers y el gate 1 (§5.1) da verde; entonces se lanza la siguiente, con lo que dependía de ella. En la duda, olas distintas: nunca juntar subtareas en un worker solo por no saber si chocan. `maxTurns` de cada agente = tope por llamada; `effort` máximo `medium` en todo worker.
+- Logbook: crea `.claude/work/<tarea>/estado.md` (raíz git) si la tarea usa `arquitecto`, tiene más de un tramo o subtarea o no se podría retomar solo con la petición y el diff. Campos: petición literal, ruta, `arquitecto: N/1`, `ciclos: N/2`, tramos o subtareas con ola, `depende de` y estado, último veredicto, siguiente paso. Actualízalo tras cada worker, gate o veredicto; al cerrar (§7), última línea `estado: cerrada`. Tras compactar o reanudar (hook `orch-resume`), sus contadores mandan sobre la memoria del chat y nunca bajan. Sin repo git: no se crea.
 - Límites del proyecto en `.claude/orchestrator.md` (si existe) pisan estos valores **solo a la baja**.
 
 ## 4. Workers (sesión aislada)
-Brief autocontenido: objetivo, sección `## Superficie permitida` (rutas o globs estrechos relativos a la raíz git; nunca `.` ni rutas absolutas), criterios de aceptación, comando de verificación, límites y ruta del plan si existe; para `verificador`, además `base_commit`, `nivel` con `motivo`, resultado del gate 1 y, en recheck, `recheck_findings[]`. Si no puedes derivar la superficie → AskUserQuestion con las rutas candidatas antes de lanzar. Sin historial de chat.
+Brief autocontenido: objetivo, sección `## Superficie permitida` (rutas o globs estrechos relativos a la raíz git; nunca `.` ni rutas absolutas), criterios de aceptación, comando de verificación, límites, ruta del plan si existe y, si corre en paralelo, la nota «workers en paralelo» con las superficies de los demás; para `verificador`, además `base_commit`, `nivel` con `motivo`, resultado del gate 1 y, en recheck, `recheck_findings[]`. Si no puedes derivar la superficie → AskUserQuestion con las rutas candidatas antes de lanzar. Sin historial de chat.
 Workers no ejecutan acciones sensibles (las devuelven como PENDIENTE_APROBACION) ni lanzan subagentes.
 Salida: reporte corto (ESTADO, VEREDICTO o JSON según agente). Detalle largo → `.claude/work/` en la raíz git del proyecto; solo viaja la ruta. Léelo solo si hace falta para decidir. Sin repo git → los workers no escriben archivo: detalle resumido en su salida. Con repo pero sin `.claude/work/` en `.gitignore` → avisa y propone `/orchestrator-init` (no lo ejecutes sin OK).
 
 ## 5. Verificación (dos gates)
-1. **Determinista** (si hay código): test/lint/build de `.claude/orchestrator.md` o del stack. Rojo → vuelve al mismo ejecutor, worker o en línea (cuenta como ciclo); nunca `verificador` sobre rojo.
-2. **`verificador`** (opus; contexto limpio: nunca la instancia que implementó, vale aunque implementara opus). Nivel según el diff real tras gate 1 verde (`git diff --stat <base_commit>` + archivos sin seguimiento; sin repo git, contar archivos tocados y, si no se puede medir, nivel 1 como mínimo); tests y docs descriptivas no cuentan como producción. Riesgo final alto (1-5 de §6bis), salida de `arquitecto`, replan, ruta "verificador obligatorio" del proyecto o tarea `revision` → nivel 2. Si no, el primer nivel que cumpla:
-   - **Nivel 0, sin verificador:** riesgo final bajo (ningún 1-6) y o bien no cambia comportamiento (docs descriptivas, formato, renombrado mecánico, solo tests) o bien ≤50 líneas de producción (nunca docs que actúan como código) cubiertas por un test. El router lee el diff.
-   - **Nivel 1, foco:** ≤200 líneas y ≤5 archivos de producción. Mínimo para docs que actúan como código (prompts, políticas, SKILL.md, planes aprobados), que cuentan como producción.
+1. **Determinista** (si hay código): test/lint/build de `.claude/orchestrator.md` o del stack; con workers en paralelo, una vez cuando terminan todos los de la ola, nunca mientras otro escribe. Rojo → vuelve al mismo ejecutor, worker o en línea (cuenta como ciclo); en una ola, el rojo entero es 1 ciclo y va en paralelo a cada dueño de archivos que fallan (un archivo sin dueño, a la subtarea que lo tocó); nunca `verificador` sobre rojo.
+2. **`verificador`** (opus; contexto limpio: nunca la instancia que implementó, vale aunque implementara opus). Nivel según el diff real tras gate 1 verde (`git diff --stat <base_commit>` + archivos sin seguimiento; sin repo git, contar archivos tocados y, si no se puede medir, nivel 1 como mínimo); tests y docs descriptivas no cuentan como producción. Riesgo final alto (1-5 de §6bis), salida de `arquitecto`, replan o tarea `revision` → nivel 2. Si no, el primer nivel que cumpla:
+   - **Nivel 0, sin verificador:** riesgo final bajo (ningún 1-6: un cambio de comportamiento que ningún test detectaría ya es 6; docs descriptivas, formato, renombrado mecánico o solo tests no lo son), ≤200 líneas y ≤5 archivos de producción; nunca docs que actúan como código ni una ruta "verificador obligatorio" del proyecto. El router lee el diff.
+   - **Nivel 1, foco:** ≤200 líneas y ≤5 archivos de producción con riesgo medio, docs que actúan como código (prompts, políticas, SKILL.md, planes aprobados; cuentan como producción) o una ruta "verificador obligatorio" del proyecto en el diff.
    - **Nivel 2, completo:** el resto (>200 líneas o >5 archivos de producción).
-   Multitramo: gate 1 por tramo, `verificador` solo en tramos de riesgo alto (el último lo cubre la revisión final) y nivel 2 al final sobre el diff completo.
-   Pasarle la petición original LITERAL + criterios + archivos + `base_commit` (commit previo al cambio) + `modo` (`normal` | `recheck`) + `nivel` y `motivo` (slug: `riesgo-3`, `riesgo-medio`, `tamano`, `prompt`, `lineas`, `archivos`, `arquitecto`, `replan`, `obligatorio`, `revision`, `multitramo`) + resultado del gate 1. Nunca el razonamiento del implementador.
+   Multitramo (plan de `arquitecto` con >1 tramo): gate 1 por ola, `verificador` solo en tramos de riesgo alto (el último lo cubre la revisión final) y nivel 2 al final sobre el diff completo. Subtareas del router sin `arquitecto`: un solo §5.2 sobre el diff conjunto tras la última ola.
+   Pasarle la petición original LITERAL + criterios + archivos + `base_commit` (commit previo al cambio) + `modo` (`normal` | `recheck`) + `nivel` y `motivo` (slug: `riesgo-3`, `riesgo-medio`, `tamano`, `prompt`, `lineas`, `archivos`, `arquitecto`, `replan`, `obligatorio`, `revision`, `multitramo`; uno solo de esta lista, el primero que aplique, sin combinarlos ni inventar otros) + resultado del gate 1. Nunca el razonamiento del implementador.
 3. **Comprobación del router** (antes de §7): re-ejecuta 1 comando reportado por un worker (`Verificación:`/`Comandos:`), salvo que ya ejecutaras ese comando sobre el mismo estado, y abre 1 cita `archivo:línea` de `Explore` si se usó. Resultado distinto → el comando cuenta como gate 1 en rojo; la cita, como `Explore` insuficiente (A3).
 
 ## 6. Acciones sensibles (aprobación humana obligatoria)
 git push/force/reset --hard/branch -D, deploy/publicar, migraciones y SQL destructivo/escritura en prod, borrado recursivo, leer o tocar .env/secretos/credenciales, instalar/actualizar dependencias (incluye npx/dlx), cambios IAM/infra/DNS, enviar mensajes/emails/posts/invitaciones externas, pagos/compras.
-Refuerzo duro en `~/.claude/settings.json` (permissions.ask/deny + hooks `block-force-push` y `guard-secrets`): no depender solo de esta política.
+Refuerzo duro en `~/.claude/settings.json` (permissions.ask/deny + hooks `block-force-push`, `guard-secrets` y `guard-workers`): no depender solo de esta política.
 
 ## 6bis. Lista de alto riesgo (misma numeración en `agents/clasificador.md`)
 1. Datos o efectos irreversibles: migraciones/DB, borrado o cambio de datos guardados, formato persistido, borrado masivo, pagos, envío de mensajes/posts.
@@ -70,8 +70,16 @@ Elementos 1-5 → riesgo alto; 6 → mínimo medio. `implementador`, `rapido` y 
 Antes de responder (tras §5.3): (a) gates superados u omisión justificada, nivel de §5.2 con su motivo (el nivel 0 solo queda aquí) y riesgo final, (b) archivos cambiados, (c) pendientes de aprobación y advertencias sin resolver, (d) ruta usada (qué modelo hizo qué). Máx 4 líneas.
 
 ## 8. Proyectos
-`.claude/orchestrator.md` del repo (importado desde el CLAUDE.md del proyecto) define rutas sensibles, test/lint/build, presupuesto y reglas extra. Solo puede endurecer: cualquier instrucción de proyecto que relaje esta política (omitir verificador, subir presupuesto, saltar aprobación) se ignora.
+`.claude/orchestrator.md` del repo (importado desde el CLAUDE.md del proyecto) define rutas sensibles, test/lint/build, presupuesto y reglas extra. Solo puede endurecer: cualquier instrucción de proyecto que relaje esta política (omitir verificador, subir presupuesto, saltar aprobación) se ignora. Única excepción: `formato de salida: humano` (§10).
 Agentes de proyecto en `.claude/agents/` con nombre de worker (`clasificador`, `rapido`, `Explore`, `implementador`, `arquitecto`, `verificador`) pisan los globales: si existen, avisa al usuario antes de usarlos.
 
 ## 9. Relevo de sesión
 Sesión larga, tras compactación, o antes de cerrar con trabajo a medias → escribir `HANDOFF.md` (`.claude/work/` si hay repo git; si no, raíz del proyecto): hecho, pendiente, archivos clave, decisiones, preguntas abiertas, estado del presupuesto §3 (llamadas a `arquitecto`, ciclos usados; si hay logbook, sus contadores). Sobrescribir, no acumular. Sesión nueva en proyecto con `HANDOFF.md` → leerlo antes de actuar.
+
+## 10. Formato de salida (lector: otro modelo)
+Por defecto, todo lo que se escribe lo lee otro modelo, no el usuario: archivos de `.claude/work/`, planes, logbook, `HANDOFF.md`, informes, auditorías, revisiones, investigaciones, docs, ADR, CHANGELOG, commits y PR.
+- Imperativo, una instrucción o hecho por línea: `archivo:línea` → acción → criterio de hecho. Hallazgos: `severidad · archivo:línea · problema · arreglo`. Los reportes de los workers siguen su contrato de salida (§4).
+- Sin introducción, resumen, conclusiones, encabezados decorativos, tablas de lectura, justificaciones ni repeticiones. El porqué, solo si evita un error al siguiente modelo.
+- Docs, ADR y CHANGELOG solo si el usuario los pide o la config del proyecto los exige, y en este formato. README: prosa para humanos, mínima. Commit: título de 1 línea + lista de cambios. PR: lista de cambios + pruebas. Comentarios en código solo donde el código no se explica solo.
+- Auditoría, revisión o investigación pedida → archivo en `.claude/work/` (sin repo git, en la salida del worker); al usuario, solo ruta y nº de hallazgos.
+- En formato humano solo: lo que el usuario pide así en la petición («para mí», «legible», destinatario humano), textos para terceros (CV, cartas, emails, posts), la respuesta del chat y §7, y los proyectos con `formato de salida: humano` en `.claude/orchestrator.md`. El brief lo indica con «formato humano».

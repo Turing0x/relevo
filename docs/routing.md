@@ -41,9 +41,9 @@ La tabla A tiene prioridad sobre la tabla B (`~/.claude/orchestrator/policy.md:1
 | Veredicto de `verificador` en tarea de tipo `revision` | Consolidación final (no hay replan ni re-brief) | router | sesión | `~/.claude/orchestrator/policy.md:18` |
 | `implementador` devuelve `ESCALAR`, o `verificador` devuelve `RECHAZADO` con `Causa: diseño` | Replan con hallazgos y plan previo si existe | `arquitecto` | opus | `~/.claude/orchestrator/policy.md:19` |
 | Lo anterior y `arquitecto` ya se usó en la tarea | AskUserQuestion para otra llamada; sin permiso, parar y reportar | router | sesión | `~/.claude/orchestrator/policy.md:19` |
-| `verificador` devuelve `RECHAZADO` con `Causa: implementación` o dudosa | Re-brief al mismo ejecutor (worker o en línea) con los hallazgos | mismo ejecutor | — | `~/.claude/orchestrator/policy.md:20` |
+| `verificador` devuelve `RECHAZADO` con `Causa: implementación` o dudosa | Re-brief al mismo ejecutor (worker o en línea) con los hallazgos; con subtareas, solo a las que tienen bloqueantes, en paralelo | mismo ejecutor | — | `~/.claude/orchestrator/policy.md:20` |
 | `OK` de `Explore`, o de `rapido` sin cambios de código | Seguir en línea con su resultado | router | sesión | `~/.claude/orchestrator/policy.md:21` |
-| `OK` de `arquitecto` | Un `implementador` por tramo del plan | `implementador` | sonnet | `~/.claude/orchestrator/policy.md:21` |
+| `OK` de `arquitecto` | Un `implementador` por tramo del plan, por olas: los tramos sin dependencias pendientes y con archivos disjuntos van a la vez | `implementador` | sonnet | `~/.claude/orchestrator/policy.md:21` |
 | Código terminado (worker o en línea) | Verificación en dos gates | ver abajo | — | `~/.claude/orchestrator/policy.md:21` |
 | Verificación superada | Consolidación final | router | sesión | `~/.claude/orchestrator/policy.md:21`, `:70` |
 
@@ -54,11 +54,11 @@ Hay una copia en `~/.claude/agents/clasificador.md:17-23`. Las dos se generan de
 | Tipo | Condición | Agente | Modelo | Fuente |
 |---|---|---|---|---|
 | `revision` | siempre | `verificador` | opus | `~/.claude/orchestrator/policy.md:27` |
-| `busqueda` | ≤3 archivos conocidos y cabe en 1 lote de ≤3 llamadas (~10k tokens) | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:28` |
-| `busqueda` | resto, o en línea ya van >5 búsquedas secuenciales | `Explore` | haiku | `~/.claude/orchestrator/policy.md:28` |
-| `mecanica` (incluye ejecutar tests/build y acciones sensibles puras como deploy o push) | ≤2 archivos y salida corta | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:29` |
-| `mecanica` | resto | `rapido` | haiku | `~/.claude/orchestrator/policy.md:29` |
-| `arquitectura`, `bug_dificil` | siempre | `arquitecto` → plan → `implementador` por tramo (en paralelo si los archivos son disjuntos) | opus → sonnet | `~/.claude/orchestrator/policy.md:30` |
+| `busqueda` | ≤2 archivos conocidos y cabe en 1 lote de ≤2 llamadas (~10k tokens) | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:28` |
+| `busqueda` | resto, o en línea ya van >3 búsquedas secuenciales | `Explore` | haiku | `~/.claude/orchestrator/policy.md:28` |
+| `mecanica` (incluye ejecutar tests/build y acciones sensibles puras como deploy o push) | ≤1 archivo, ≤10 líneas y salida corta | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:29` |
+| `mecanica` | resto, y toda subtarea mecánica de una ola | `rapido` | haiku | `~/.claude/orchestrator/policy.md:29` |
+| `arquitectura`, `bug_dificil` | siempre | `arquitecto` → plan → `implementador` por tramo, por olas en paralelo (§3) | opus → sonnet | `~/.claude/orchestrator/policy.md:30` |
 | `implementacion` (incluye escribir tests) | ≤2 archivos, complejidad ≤2, riesgo no alto | router (en línea) | sesión | `~/.claude/orchestrator/policy.md:31` |
 | `implementacion` | complejidad ≥4 o >5 archivos | como `arquitectura` | opus → sonnet | `~/.claude/orchestrator/policy.md:31` |
 | `implementacion` | resto | `implementador` | sonnet | `~/.claude/orchestrator/policy.md:31` |
@@ -70,16 +70,16 @@ Lo sensible no es un tipo: el `clasificador` lo marca en `necesita_aprobacion` y
 | Condición | Acción | Agente | Modelo | Fuente |
 |---|---|---|---|---|
 | Hay código terminado | Gate determinista: test/lint/build de `.claude/orchestrator.md` o del stack | router | sesión | `~/.claude/orchestrator/policy.md:47` |
-| Gate determinista en rojo | Vuelve al mismo ejecutor; cuenta como ciclo; nunca `verificador` sobre rojo | mismo ejecutor | — | `~/.claude/orchestrator/policy.md:47` |
-| Gate verde y riesgo final alto, salida de `arquitecto`, replan, ruta obligatoria o tarea `revision` | Nivel 2: revisión completa | `verificador` | opus | `~/.claude/orchestrator/policy.md:48` |
-| Gate verde, riesgo final bajo y sin cambio de comportamiento o ≤50 líneas de producción (nunca docs que actúan como código) cubiertas por test | Nivel 0: sin `verificador`; el router lee el diff y lo consta en §7 | — | — | `~/.claude/orchestrator/policy.md:49`, `:70` |
-| Gate verde, ≤200 líneas y ≤5 archivos de producción, riesgo no alto | Nivel 1: diff, criterios, llamadores directos | `verificador` | opus | `~/.claude/orchestrator/policy.md:50` |
+| Gate determinista en rojo | Vuelve al mismo ejecutor; cuenta como ciclo; nunca `verificador` sobre rojo. Con workers en paralelo, el gate corre cuando termina toda la ola; su rojo es 1 ciclo y va en paralelo a cada dueño de archivos que fallan (sin dueño, a la subtarea que lo tocó) | mismo ejecutor | — | `~/.claude/orchestrator/policy.md:47` |
+| Gate verde y riesgo final alto, salida de `arquitecto`, replan o tarea `revision` | Nivel 2: revisión completa | `verificador` | opus | `~/.claude/orchestrator/policy.md:48` |
+| Gate verde, riesgo final bajo (ningún 1-6), ≤200 líneas y ≤5 archivos de producción, sin docs que actúan como código ni ruta obligatoria | Nivel 0: sin `verificador`; el router lee el diff y lo consta en §7 | — | — | `~/.claude/orchestrator/policy.md:49`, `:70` |
+| Gate verde, ≤200 líneas y ≤5 archivos de producción, con riesgo medio, docs que actúan como código o ruta obligatoria | Nivel 1: diff, criterios, llamadores directos | `verificador` | opus | `~/.claude/orchestrator/policy.md:50` |
 | Gate verde, >200 líneas o >5 archivos de producción | Nivel 2 | `verificador` | opus | `~/.claude/orchestrator/policy.md:51` |
-| Multitramo | Gate 1 por tramo; `verificador` solo en tramos de riesgo alto (el último lo cubre la final); nivel 2 al final sobre el diff completo. Sin commit por tramo, `base_commit` es el de la tarea y el foco lo da `archivos` | `verificador` | opus | `~/.claude/orchestrator/policy.md:52` |
+| Multitramo | Gate 1 por ola; `verificador` solo en tramos de riesgo alto (el último lo cubre la final); nivel 2 al final sobre el diff completo. Sin commit por tramo, `base_commit` es el de la tarea y el foco lo da `archivos`. Subtareas del router sin `arquitecto`: un solo §5.2 sobre el diff conjunto tras la última ola | `verificador` | opus | `~/.claude/orchestrator/policy.md:52` |
 | 2º ciclo tras `RECHAZADO` con `Causa: implementación` o dudosa | `verificador` en `modo: recheck` con `recheck_findings`: revisa solo esos; un hallazgo nuevo es advertencia y no consume ciclo | `verificador` | opus | `~/.claude/orchestrator/policy.md:36` |
 | 2º ciclo tras replan | Revisión completa | `verificador` | opus | `~/.claude/orchestrator/policy.md:36` |
 | Antes de la consolidación final | Comprobación del router: re-ejecuta 1 comando reportado y abre 1 cita `archivo:línea` de `Explore`. Se omite el comando si el router ya lo ejecutó sobre el mismo estado. Comando distinto → gate determinista en rojo; cita distinta → `Explore` insuficiente | router | sesión | `~/.claude/orchestrator/policy.md:54` |
-| La config de proyecto marca "verificador obligatorio en" esas rutas | Nivel 2: `verificador` aunque no se cumpla lo anterior | `verificador` | opus | `~/.claude/orchestrator/project-template.md`, `~/.claude/orchestrator/policy.md:73` |
+| La config de proyecto marca "verificador obligatorio en" esas rutas | Nivel 1 como mínimo si el diff toca esas rutas | `verificador` | opus | `~/.claude/orchestrator/project-template.md`, `~/.claude/orchestrator/policy.md:73` |
 
 El `verificador` se lanza con contexto limpio aunque quien implementó fuera opus (`~/.claude/orchestrator/policy.md:48`). Recibe `base_commit`, `nivel` con `motivo` y el resultado del gate 1 (no repite la suite): solo es bloqueante un defecto causado por el cambio que no se reproduce en la base, y solo un bloqueante produce `RECHAZADO` (`~/.claude/orchestrator/policy.md:53`, `~/.claude/agents/verificador.md:13-15`). Ver [decisions/0009-riesgo-declarado-y-recheck.md](decisions/0009-riesgo-declarado-y-recheck.md). Ver [decisions/0004-verificacion-dos-gates.md](decisions/0004-verificacion-dos-gates.md).
 
@@ -103,8 +103,8 @@ Fable no está en la escalera; opus es el techo ([decisions/0002-modelo-por-rol.
 | Llamadas a `arquitecto` por tarea (incluido replan) | 1 | AskUserQuestion; sin permiso, parar y reportar | `~/.claude/orchestrator/policy.md:19`, `:35` |
 | Ciclos implementar→verificar | 2 (todo RECHAZADO cuenta; el replan no reinicia; el 2º tras `Causa: implementación` es recheck y un hallazgo nuevo no consume ciclo) | Parar y reportar; advertencias abiertas a la consolidación final | `~/.claude/orchestrator/policy.md:36` |
 | Turnos por llamada a worker | `maxTurns` del agente | El worker se detiene y vuelve al router con una nota de límite de turnos, sin `ESTADO` (E2E, [audit-pending.md](audit-pending.md) #2) | `~/.claude/orchestrator/policy.md:37` |
-| Logbook `.claude/work/<tarea>/estado.md` | Se crea si hay `arquitecto`, más de un tramo o la tarea no se retoma solo con la petición y el diff; guarda `arquitecto: N/1` y `ciclos: N/2` | Tras compactar o reanudar, `orch-resume` lo imprime y sus contadores mandan sobre la memoria del chat; nunca bajan | `~/.claude/orchestrator/policy.md:38` |
-| Paralelismo | Solo con archivos disjuntos y unidades de comportamiento independientes (~100+ líneas cada una); código, tests y docs de una unidad en el mismo worker | — | `~/.claude/orchestrator/policy.md:37` |
+| Logbook `.claude/work/<tarea>/estado.md` | Se crea si hay `arquitecto`, más de un tramo o subtarea o la tarea no se retoma solo con la petición y el diff; guarda `arquitecto: N/1`, `ciclos: N/2` y la ola, `depende de` y estado de cada tramo o subtarea | Tras compactar o reanudar, `orch-resume` lo imprime y sus contadores mandan sobre la memoria del chat; nunca bajan | `~/.claude/orchestrator/policy.md:38` |
+| Descomposición y paralelismo | Antes de delegar, partir en subtareas con `depende de` y aplicar B a cada una (`arquitecto` solo si hay diseño o una subtarea de >5 archivos o complejidad ≥4 no se puede partir sin diseño). Las pequeñas se agrupan; las de >~200 líneas o 5 archivos se parten. Olas de subtareas independientes y con archivos disjuntos (incluidos índices, registros, config, lockfiles, migraciones), hasta 4 workers lanzados en el mismo mensaje (las sobrantes, según se libera hueco); la ola siguiente sale cuando termina la actual y el gate 1 está verde | — | `~/.claude/orchestrator/policy.md:37` |
 
 Una config de proyecto solo puede bajar estos valores (`~/.claude/orchestrator/policy.md:39`).
 

@@ -278,6 +278,21 @@ class IdempotencyAndSafetyTests(InstallerCase):
         self.assertEqual(self.uninstall().returncode, 0)
         self.assertEqual(self.settings(), {"hooks": {"SessionStart": [{"matcher": "startup", "hooks": []}]}})
 
+    def test_guard_workers_is_installed_registered_and_removed_on_uninstall(self) -> None:
+        # ADR 0013: PreToolUse on the write tools and Bash; uninstall takes both the file and the entry away.
+        self.write_settings({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}})
+        self.assertEqual(self.install().returncode, 0)
+        hook = self.prefix / "hooks" / "guard-workers"
+        self.assertTrue(os.access(hook, os.X_OK))
+        groups = self.settings()["hooks"]["PreToolUse"]
+        matchers = [g.get("matcher") for g in groups for h in g["hooks"] if h["command"] == str(hook)]
+        self.assertEqual(matchers, ["Write|Edit|MultiEdit|NotebookEdit|Bash"])
+        manifest = json.loads((self.prefix / "orchestrator" / ".relevo-manifest.json").read_text(encoding="utf-8"))
+        self.assertIn("hooks/guard-workers", manifest["files"])
+        self.assertEqual(self.uninstall().returncode, 0)
+        self.assertFalse(hook.exists())
+        self.assertEqual(self.settings(), {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": []}]}})
+
     def test_user_registered_orch_resume_is_left_alone(self) -> None:
         resume = str(self.prefix / "hooks" / "orch-resume")
         mine = {"hooks": {"SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": resume}]}]}}
@@ -499,8 +514,8 @@ class RegressionTests(InstallerCase):
         self.assertEqual(self.install().returncode, 0)
         settings = self.settings()
         commands = [h["command"] for groups in settings["hooks"].values() for g in groups for h in g["hooks"]]
-        self.assertEqual(len(commands), 5)  # orch-resume is registered twice (compact, resume)
-        for hook in ("block-force-push", "guard-secrets", "orch-telemetry", "orch-resume"):
+        self.assertEqual(len(commands), 6)  # orch-resume is registered twice (compact, resume)
+        for hook in ("block-force-push", "guard-secrets", "guard-workers", "orch-telemetry", "orch-resume"):
             self.assertIn(shlex.quote(str(self.prefix / "hooks" / hook)), commands)
         for command in commands:
             with self.subTest(command=command):
@@ -734,7 +749,7 @@ class MergeUnitTests(unittest.TestCase):
         self.assertEqual(merged, TEMPLATE)
         self.assertEqual(warnings, [])
         self.assertEqual(added["env"], TEMPLATE["env"])
-        self.assertEqual(len(added["hooks"]), 5)
+        self.assertEqual(len(added["hooks"]), 6)
 
     def test_merge_is_idempotent(self) -> None:
         users = self.sample_users()
