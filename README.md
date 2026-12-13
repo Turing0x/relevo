@@ -16,7 +16,7 @@ relevo is a set of files for [Claude Code](https://code.claude.com/docs/en/overv
 Compared with using a single agent for everything, it gives you three things (source: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), "Propósito"):
 
 - **Context isolation.** Noisy reads (wide searches, logs, test output) happen inside a worker. Only a short report goes back to the router.
-- **Independent review.** A `verificador` starts with a clean context and reviews the work without seeing the reasoning of whoever did it.
+- **Independent review, when you ask for it.** A `verificador` starts with a clean context and reviews the work without seeing the reasoning of whoever did it. Reviews never run on their own: you order them and name the scope, for example "review only step 2 of the form" (done in line) or "an independent review of the whole form" (done by `verificador`). See [ADR 0022](docs/decisions/0022-revision-solo-a-peticion.md).
 - **Real parallelism**: the request is split into subtasks, and independent ones with disjoint files run in waves of up to 4 workers.
 
 On top of that, the safety-critical rules (no force push, ask before touching secrets, no sub-subagents) are enforced by Claude Code permissions and hooks, not just by the prompt. The policy itself also tells the router **not** to delegate when none of the reasons above applies: a worker starts cold and loses context, so small tasks stay in line. For the same reason, when the main session runs on opus it designs architecture work and hard bugs itself instead of handing a plan from `arquitecto` to `implementador`: planning and implementing the same feature share too much context to split by role ([ADR 0021](docs/decisions/0021-diseno-en-linea.md)). Workers still take the noisy reads, the parallel waves and the review.
@@ -30,7 +30,7 @@ The six workers and their models:
 | `rapido` | haiku | Simple mechanical tasks |
 | `implementador` | sonnet | Bounded implementation (1-5 files) |
 | `arquitecto` | opus | Architecture and hard bugs when the main session is not opus; produces a plan |
-| `verificador` | opus | Independent review and tests |
+| `verificador` | opus | Independent review and tests, only when you ask for one |
 
 Agent names, report keywords (`ESTADO`, `VEREDICTO`) and the technical docs are in Spanish, because that is the language the project was written in. See [Limitations](#what-it-is-not--limitations).
 
@@ -51,7 +51,8 @@ flowchart TD
     E & RA & I -->|"ESTADO report"| R
     R -->|"code finished"| G1["deterministic gate: test/lint/build"]
     G1 -->|red| R
-    G1 -->|"green, level 1 or 2"| V["verificador · opus"]
+    G1 -->|"green"| R
+    R -->|"you ask for an independent review"| V["verificador · opus"]
     V -->|"VEREDICTO + Causa"| R
     R -->|"final consolidation"| U
     H1[[block-force-push]] -.blocks.-> R & RA & I & A & V
@@ -142,11 +143,11 @@ Permission warning: Claude Code evaluates permissions on the command **after** t
 3. Table B: `implementacion` with 3 files goes to `implementador`.
 4. `implementador` gets a self-contained brief (no chat history) and returns a short report that starts with `ESTADO: OK`.
 5. The router runs the deterministic gate: the project's test/lint/build.
-6. Because risk is medium and the diff is small, a `verificador` does a focused review (level 1) with a clean context. It receives the original request, the acceptance criteria, the file list and the gate result, never the implementer's reasoning.
-7. `APROBADO` leads to a final summary of at most 4 lines: gates, files changed, pending approvals, route used.
+6. No review runs unless you ask for one. If you then say "do an independent review of the validation", a `verificador` reviews exactly that scope with a clean context. It receives the original request, your scope, the acceptance criteria, the file list and the gate result, never the implementer's reasoning. Without "independent", the router reviews that scope itself.
+7. A final summary of at most 4 lines: gates, review done or "not requested", files changed, pending approvals, route used.
 8. In the background, `orch-telemetry` appends one line to `log.jsonl` each time a worker finishes.
 
-If step 6 returns `RECHAZADO`, the policy either re-briefs the implementer or asks for a replan, depending on the stated cause. Budget: at most 1 design pass and 2 implement-then-verify cycles per task. Full walk-through: [`docs/examples/implementacion-con-rechazo.md`](docs/examples/implementacion-con-rechazo.md).
+If a review you asked for finds problems, the router reports them and fixes them only if you say so. Budget: at most 1 design pass per task and 2 red deterministic gates. Full walk-through: [`docs/examples/implementacion-con-rechazo.md`](docs/examples/implementacion-con-rechazo.md).
 
 **A sensitive action.** "Push the changes and deploy to production." The router must stop and ask you, naming the exact commands, their scope and how to roll back. If you approve the push, Claude Code asks again because `Bash(git push:*)` is in `permissions.ask`, and `block-force-push` lets it through only if it is not a force push. A force push is denied by `permissions.deny` and by the hook even if you approve it in chat. Details and variants: [`docs/examples/accion-sensible.md`](docs/examples/accion-sensible.md).
 

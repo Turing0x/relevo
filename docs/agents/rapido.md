@@ -41,7 +41,7 @@ Trabajo sin juicio de diseño; haiku a effort low es el más barato. Ver [../dec
 | `ESCALAR` | La tarea requiere diseño | Pasa a `implementador` (`~/.claude/orchestrator/policy.md:17`) |
 | `PENDIENTE_APROBACION` | Acción sensible | AskUserQuestion (`~/.claude/orchestrator/policy.md:15`) |
 | Sin línea `Riesgo:` | Incumple el contrato | Riesgo mínimo medio (`~/.claude/orchestrator/policy.md:67`) |
-| `OK` con cambios de código | — | Verificación en dos gates (`~/.claude/orchestrator/policy.md:21`) |
+| `OK` con cambios de código | — | Gate determinista; revisión solo si el usuario la pide (`~/.claude/orchestrator/policy.md:21`) |
 | Necesita archivos fuera del brief | No tiene `AMPLIAR` en su contrato | No especificado |
 | Llega a 25 turnos | Tarea grande | Vuelve al router con una nota de límite de turnos y sin `ESTADO`; no se dispara `SubagentStop` y no queda línea en `log.jsonl` (E2E con Claude Code 2.1.312, [../audit-pending.md](../audit-pending.md) #2) |
 

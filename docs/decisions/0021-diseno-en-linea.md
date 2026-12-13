@@ -2,6 +2,8 @@
 
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
+> Sustituido en parte por [0022](0022-revision-solo-a-peticion.md): el diseño en línea ya no lleva `verificador` de nivel 2 automático, y el criterio de reversión (a) ya no se puede medir. Siguen el criterio (b) y la comparación de coste.
+
 ## Contexto
 Las tareas `arquitectura` y `bug_dificil` (y las `implementacion` con diseño que decidir) seguían siempre la cadena `arquitecto` → plan → `implementador` por tramo, también con la sesión principal en opus. Es una división del trabajo por rol (planificar, implementar) dentro de la misma tarea, y Anthropic describe justo eso como el caso en que un sistema multiagente sale peor que un solo agente:
 

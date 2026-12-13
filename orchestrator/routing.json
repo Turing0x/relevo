@@ -15,10 +15,10 @@
   "filas": [
     {
       "tipos": ["revision"],
-      "etiqueta": "revision",
-      "en_linea": null,
-      "si_no": "`verificador`",
-      "clasificador": "revision → verificador"
+      "etiqueta": "revision (solo si la pide el usuario, §5.2)",
+      "en_linea": "el usuario no la pide independiente: el router revisa solo el alcance que nombra",
+      "si_no": "`verificador` (opus) con ese alcance",
+      "clasificador": "revision → en_linea si el usuario no la pide independiente (solo el alcance que nombra); si no verificador"
     },
     {
       "tipos": ["busqueda"],
