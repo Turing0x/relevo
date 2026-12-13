@@ -16,7 +16,7 @@ NO toca nada fuera de la superficie permitida: devuelve `AMPLIAR` (`:10`). NO to
 ## Cuándo se invoca
 - Tipo `implementacion` que no cabe en línea y no es de complejidad ≥4 ni de >5 archivos (`~/.claude/orchestrator/policy.md:31`).
 - `ESCALAR` de `rapido` (`~/.claude/orchestrator/policy.md:17`).
-- Cada tramo tras un `OK` de `arquitecto` (`~/.claude/orchestrator/policy.md:21`).
+- Cada tramo de un plan de `arquitecto`, y cada tramo de una ola de ≥2 tramos de un plan en línea; un tramo solo en su ola de un plan en línea, salvo de riesgo alto, lo implementa el router (`~/.claude/orchestrator/policy.md:21`).
 - Re-brief tras `RECHAZADO` con `Causa: implementación` o tras gate determinista en rojo (`~/.claude/orchestrator/policy.md:20`, `:47`).
 - En paralelo con otros `implementador`, uno por subtarea de la misma ola (archivos disjuntos, sin dependencias pendientes), cada uno con su código, tests y docs (`~/.claude/orchestrator/policy.md:37`). Con «workers en paralelo» en el brief no ejecuta formateadores sobre todo el repo ni git que cambie el árbol, y verifica solo su ámbito (`~/.claude/agents/implementador.md:10`).
 
@@ -48,7 +48,7 @@ Sonnet es el modelo de código equilibrado; effort medium: tope de todo worker (
 ## Modos de fallo
 | Síntoma | Causa probable | Respuesta del orquestador |
 |---|---|---|
-| `ESCALAR` | Hace falta diseño | Replan con `arquitecto`, o AskUserQuestion si ya se usó (`~/.claude/orchestrator/policy.md:19`) |
+| `ESCALAR` | Hace falta diseño | Replan por la vía que diseñó (en línea o `arquitecto`), o AskUserQuestion si ya hubo diseño (`~/.claude/orchestrator/policy.md:19`) |
 | `AMPLIAR` | Brief incompleto | Re-brief si sigue en alcance; si no, preguntar (`~/.claude/orchestrator/policy.md:16`) |
 | Gate determinista en rojo | Bug o test roto | Re-brief al mismo ejecutor; cuenta como ciclo (`~/.claude/orchestrator/policy.md:47`) |
 | Declara un elemento de riesgo que el clasificador no vio | El diff real toca más de lo previsto | El riesgo final sube; si llega a medio, como mínimo nivel 1 de `verificador` (`~/.claude/orchestrator/policy.md:11`, `:48`) |

@@ -15,11 +15,12 @@ Entrega diagnóstico o diseño, no código masivo (`~/.claude/agents/arquitecto.
 NO edita código salvo que el brief lo pida; solo escribe `.claude/work/<tarea>/plan.md` (`:13`). NO ejecuta acciones sensibles (`:13`). NO lanza subagentes (`disallowedTools: Agent`, `:7`).
 
 ## Cuándo se invoca
+Solo si la sesión principal no es opus. Con opus, el router diseña en línea y escribe el plan con el mismo formato ([ADR 0021](../decisions/0021-diseno-en-linea.md)).
 - Tipo `arquitectura` o `bug_dificil` (`~/.claude/orchestrator/policy.md:30`).
 - Tipo `implementacion` con complejidad ≥4 o >5 archivos (`~/.claude/orchestrator/policy.md:31`).
-- Replan tras `ESCALAR` de `implementador` o `RECHAZADO` con `Causa: diseño` (`~/.claude/orchestrator/policy.md:19`).
+- Replan tras `ESCALAR` de `implementador` o `RECHAZADO` con `Causa: diseño`, si el diseño lo hizo él (`~/.claude/orchestrator/policy.md:19`).
 
-Máximo 1 llamada por tarea, incluido el replan, salvo aprobación del usuario (`~/.claude/orchestrator/policy.md:35`). Ver [../routing.md](../routing.md).
+Máximo 1 diseño por tarea (suyo o en línea), incluido el replan, salvo aprobación del usuario (`~/.claude/orchestrator/policy.md:35`). Ver [../routing.md](../routing.md).
 
 ## Input
 El brief; en un replan, también los hallazgos y el plan previo si existe (`~/.claude/orchestrator/policy.md:19`). Ve CLAUDE.md de usuario y de proyecto. NO ve el historial del chat. Schema: [../contracts/brief.schema.json](../contracts/brief.schema.json).

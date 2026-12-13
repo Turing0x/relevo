@@ -20,6 +20,6 @@ Contexto: `~/LocalProjects/4CaminosStore/.claude/orchestrator.md` existe, con ve
 | 11 | Router | Gate determinista verde → `verificador` con contexto limpio, en `modo: recheck` → `APROBADO` | `policy.md:36`, `:47-48` |
 | 12 | Router → usuario | Consolidación final en ≤4 líneas: gates superados, archivos, pendientes (ninguno), ruta (opus clasificó → sonnet implementó ×2 → opus verificó ×2) | `policy.md:70` |
 
-Si el paso 8 hubiera sido `Causa: diseño`, la regla 5 de la tabla A habría lanzado un replan con `arquitecto` (`policy.md:19`). Un segundo `RECHAZADO` en el paso 11 habría parado la tarea (`policy.md:36`).
+Si el paso 8 hubiera sido `Causa: diseño`, la regla 5 de la tabla A habría lanzado un replan por la vía de la tabla B: con este router opus, en línea; con una sesión que no es opus, `arquitecto` (`policy.md:19`, [ADR 0021](../decisions/0021-diseno-en-linea.md)). Un segundo `RECHAZADO` en el paso 11 habría parado la tarea (`policy.md:36`).
 
 Dato real de contexto: en `~/.claude/orchestrator/log.jsonl`, 1 de las 4 llamadas reales a `verificador` (2026-10-22) fue `RECHAZADO`.

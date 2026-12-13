@@ -19,7 +19,7 @@ Compared with using a single agent for everything, it gives you three things (so
 - **Independent review.** A `verificador` starts with a clean context and reviews the work without seeing the reasoning of whoever did it.
 - **Real parallelism**: the request is split into subtasks, and independent ones with disjoint files run in waves of up to 4 workers.
 
-On top of that, the safety-critical rules (no force push, ask before touching secrets, no sub-subagents) are enforced by Claude Code permissions and hooks, not just by the prompt. The policy itself also tells the router **not** to delegate when none of the reasons above applies: a worker starts cold and loses context, so small tasks stay in line.
+On top of that, the safety-critical rules (no force push, ask before touching secrets, no sub-subagents) are enforced by Claude Code permissions and hooks, not just by the prompt. The policy itself also tells the router **not** to delegate when none of the reasons above applies: a worker starts cold and loses context, so small tasks stay in line. For the same reason, when the main session runs on opus it designs architecture work and hard bugs itself instead of handing a plan from `arquitecto` to `implementador`: planning and implementing the same feature share too much context to split by role ([ADR 0021](docs/decisions/0021-diseno-en-linea.md)). Workers still take the noisy reads, the parallel waves and the review.
 
 The six workers and their models:
 
@@ -29,7 +29,7 @@ The six workers and their models:
 | `Explore` | haiku | Wide read-only search |
 | `rapido` | haiku | Simple mechanical tasks |
 | `implementador` | sonnet | Bounded implementation (1-5 files) |
-| `arquitecto` | opus | Architecture and hard bugs; produces a plan |
+| `arquitecto` | opus | Architecture and hard bugs when the main session is not opus; produces a plan |
 | `verificador` | opus | Independent review and tests |
 
 Agent names, report keywords (`ESTADO`, `VEREDICTO`) and the technical docs are in Spanish, because that is the language the project was written in. See [Limitations](#what-it-is-not--limitations).
@@ -46,7 +46,7 @@ flowchart TD
     L -->|"wide search"| E["Explore · haiku"]
     L -->|mechanical| RA["rapido · haiku"]
     L -->|implementation| I["implementador · sonnet"]
-    L -->|"architecture / hard bug"| A["arquitecto · opus"]
+    L -->|"architecture / hard bug, session not opus"| A["arquitecto · opus"]
     A -->|"plan in .claude/work/"| I
     E & RA & I -->|"ESTADO report"| R
     R -->|"code finished"| G1["deterministic gate: test/lint/build"]
@@ -146,7 +146,7 @@ Permission warning: Claude Code evaluates permissions on the command **after** t
 7. `APROBADO` leads to a final summary of at most 4 lines: gates, files changed, pending approvals, route used.
 8. In the background, `orch-telemetry` appends one line to `log.jsonl` each time a worker finishes.
 
-If step 6 returns `RECHAZADO`, the policy either re-briefs the implementer or asks `arquitecto` for a replan, depending on the stated cause. Budget: at most 1 `arquitecto` call and 2 implement-then-verify cycles per task. Full walk-through: [`docs/examples/implementacion-con-rechazo.md`](docs/examples/implementacion-con-rechazo.md).
+If step 6 returns `RECHAZADO`, the policy either re-briefs the implementer or asks for a replan, depending on the stated cause. Budget: at most 1 design pass and 2 implement-then-verify cycles per task. Full walk-through: [`docs/examples/implementacion-con-rechazo.md`](docs/examples/implementacion-con-rechazo.md).
 
 **A sensitive action.** "Push the changes and deploy to production." The router must stop and ask you, naming the exact commands, their scope and how to roll back. If you approve the push, Claude Code asks again because `Bash(git push:*)` is in `permissions.ask`, and `block-force-push` lets it through only if it is not a force push. A force push is denied by `permissions.deny` and by the hook even if you approve it in chat. Details and variants: [`docs/examples/accion-sensible.md`](docs/examples/accion-sensible.md).
 
@@ -171,7 +171,7 @@ Please read this before relying on it.
 - **`guard-secrets` is defense in depth, not a sandbox.** It asks for confirmation when a call explicitly names `.env`, private keys or credentials. Per its own header, it does not detect: a recursive grep over a directory without naming the secret, implicit loading (dotenv, `printenv` after `source`), obfuscation, scripts, or the `Glob` tool. It also has false positives (secret names used as a search pattern, `curl … | sh`). On unreadable input or an internal error it asks (fail closed, [ADR 0013](docs/decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)).
 - **`block-force-push` has known gaps.** It does not catch a variable holding `git` (`G=git; $G push -f`) or a push inside a script (`bash push.sh`). It blocks what it cannot see, such as `curl … | sh`, git aliases and `GIT_CONFIG_*` variables, and it fails closed on an internal error. See [`SECURITY.md`](SECURITY.md#ai-orchestrator-specific-risks).
 - **`Explore` and `verificador` have `Bash`.** The `guard-workers` hook blocks their writes (redirections, `tee`, `sed -i`, `rm`, `git stash`…) outside a temporary directory, but writes from interpreters (`python -c`), scripts or test runs are not detected.
-- **Budget counters are persisted only if the router writes them.** The counts for `arquitecto` calls and review cycles live in the task logbook `.claude/work/<task>/estado.md`, which the `orch-resume` hook prints after a compaction or a resume. Writing the logbook is policy text, not enforced.
+- **Budget counters are persisted only if the router writes them.** The counts for design passes and review cycles live in the task logbook `.claude/work/<task>/estado.md`, which the `orch-resume` hook prints after a compaction or a resume. Writing the logbook is policy text, not enforced.
 - **Telemetry output tokens are estimates** (characters generated divided by 4, excluding thinking). Input and cache tokens come from the transcript.
 - **It installs at user level.** It affects every project you open with Claude Code and adds global `ask` rules and hooks to your `settings.json`.
 - **`Explore` replaces the built-in one.** The worker file is named `Explore`, which is meant to shadow Claude Code's built-in agent of the same name. Confirmed by the end-to-end tests with Claude Code 2.1.312 (check #1 in [`docs/audit-pending.md`](docs/audit-pending.md)).

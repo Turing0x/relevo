@@ -57,7 +57,7 @@ flowchart TD
     L -->|búsqueda amplia| E[Explore · haiku]
     L -->|mecánica| RA[rapido · haiku]
     L -->|implementación| I[implementador · sonnet]
-    L -->|arquitectura / bug difícil| A[arquitecto · opus]
+    L -->|"arquitectura / bug difícil, sesión no opus"| A[arquitecto · opus]
     A -->|plan en .claude/work/| I
     E & RA & I -->|reporte ESTADO| R
     R -->|código terminado| G1[gate determinista: test/lint/build]
@@ -107,7 +107,7 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 | `Explore`, `verificador` nunca editan archivos. | Claude Code: hook `guard-workers` (exit 2) para las herramientas de escritura y las escrituras por Bash que reconoce, salvo en un temporal fuera del proyecto. No cubre intérpretes, scripts ni lo que escriban los tests ([ADR 0013](decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)) | `~/.claude/hooks/guard-workers`, `~/.claude/agents/Explore.md:10`, `~/.claude/agents/verificador.md:12` |
 | Nunca se lanza `verificador` sobre un gate determinista en rojo. | Solo política | `~/.claude/orchestrator/policy.md:47` |
 | El `verificador` nunca recibe el razonamiento del implementador. | Solo política | `~/.claude/orchestrator/policy.md:53` |
-| Nunca más de 1 llamada a `arquitecto` ni más de 2 ciclos por tarea sin aprobación. | Solo política; el contador vive en el logbook `estado.md` y `orch-resume` lo reinyecta tras compactar o reanudar | `~/.claude/orchestrator/policy.md:35-36`, `:38` |
+| Nunca más de 1 diseño (en línea o `arquitecto`) ni más de 2 ciclos por tarea sin aprobación. | Solo política; el contador vive en el logbook `estado.md` y `orch-resume` lo reinyecta tras compactar o reanudar | `~/.claude/orchestrator/policy.md:35-36`, `:38` |
 | Las acciones sensibles siempre pasan por AskUserQuestion. | Solo política, salvo lo cubierto por permisos y hooks | `~/.claude/orchestrator/policy.md:15`, `:57-58` |
 | Una config de proyecto nunca relaja la política. | Solo política | `~/.claude/orchestrator/policy.md:73` |
 
@@ -115,7 +115,7 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 
 | Estado | Dónde vive | Quién lo lee |
 |---|---|---|
-| Contadores de presupuesto (llamadas a `arquitecto`, ciclos), tramos o subtareas con ola y `depende de`, último veredicto y siguiente paso | Contexto del router y, si la tarea usa `arquitecto`, tiene más de un tramo o subtarea o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
+| Contadores de presupuesto (diseños, en el contador `arquitecto: N/1`, y ciclos), tramos o subtareas con ola y `depende de`, último veredicto y siguiente paso | Contexto del router y, si la tarea tiene diseño, tiene más de un tramo o subtarea o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
 | Plan y reportes largos | `<raíz git>/.claude/work/` | Router y workers por ruta |
 | Telemetría | `~/.claude/orchestrator/log.jsonl` | Solo `stats.py` / `/orch-stats`; el router no la consulta al enrutar |
 | Memoria persistente de workers | No existe (ningún worker declara `memory:`) | — |

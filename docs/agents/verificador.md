@@ -52,7 +52,7 @@ Opus con contexto limpio (experimento: el nivel 1 en modo `normal` se lanza con 
 | Síntoma | Causa probable | Respuesta del orquestador |
 |---|---|---|
 | `RECHAZADO`, `Causa: implementación` o dudosa | Código incorrecto | Re-brief al mismo ejecutor (`~/.claude/orchestrator/policy.md:20`) |
-| `RECHAZADO`, `Causa: diseño` | Enfoque incorrecto | Replan con `arquitecto` (`~/.claude/orchestrator/policy.md:19`) |
+| `RECHAZADO`, `Causa: diseño` | Enfoque incorrecto | Replan por la vía que diseñó, en línea o `arquitecto` (`~/.claude/orchestrator/policy.md:19`) |
 | Segundo `RECHAZADO` en la tarea | — | Parar y reportar (`~/.claude/orchestrator/policy.md:36`) |
 | Hallazgo nuevo en recheck | Defecto fuera de `recheck_findings` | Advertencia; no consume ciclo; va a la consolidación final (`~/.claude/orchestrator/policy.md:36`, `:70`) |
 | Sin `base_commit` en el brief | Brief incompleto | No especificado `[VERIFICAR]` |

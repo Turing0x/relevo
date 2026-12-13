@@ -551,6 +551,10 @@ def has_line(path: Path, line: str) -> bool:
         return False
 
 
+# Phrase of the CLAUDE.md block before ADR 0021; the installer never rewrites an installed block.
+STALE_ARQUITECTO_LINE = "siempre vía `arquitecto`"
+
+
 def check_claude_md(ctx: Context) -> Result:
     cid = "claude-md:import"
     claude_md = ctx.prefix / "CLAUDE.md"
@@ -563,6 +567,18 @@ def check_claude_md(ctx: Context) -> Result:
         )
     if not (ctx.prefix / "orchestrator" / "policy.md").is_file():
         return Result(cid, "fail", "falta orchestrator/policy.md: el import no carga nada", reinstall_hint(ctx))
+    try:
+        stale = STALE_ARQUITECTO_LINE in claude_md.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        stale = False
+    if stale:
+        return Result(
+            cid,
+            "warn",
+            f"{claude_md} aún dice «{STALE_ARQUITECTO_LINE}» y contradice la tabla B (ADR 0021)",
+            "cambia esa línea por: - Arquitectura y bugs difíciles: según la tabla B de §2 (ADR 0021); "
+            "el resto de decisiones las resuelves tú según el router.",
+        )
     project_config = ctx.project / ".claude" / "orchestrator.md"
     if ctx.project != ctx.prefix and project_config.is_file():
         imported = has_line(ctx.project / "CLAUDE.md", "@.claude/orchestrator.md") or has_line(

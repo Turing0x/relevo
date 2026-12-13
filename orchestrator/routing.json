@@ -37,7 +37,7 @@
     {
       "tipos": ["arquitectura", "bug_dificil"],
       "etiqueta": "arquitectura, bug_dificil",
-      "en_linea": null,
+      "en_linea": "sesión principal opus: diseño o diagnóstico en línea (lectura amplia a `Explore`, tests y logs a `rapido`) y plan en `.claude/work/<tarea>/plan.md` (ADR 0021)",
       "si_no": "`arquitecto` → plan → `implementador` por tramo (por olas en paralelo, §3)",
       "clasificador": "arquitectura, bug_dificil → arquitecto"
     },
