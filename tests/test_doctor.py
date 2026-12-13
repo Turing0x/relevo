@@ -360,6 +360,17 @@ class BrokenInstallTests(DoctorCase):
         (self.project / "CLAUDE.md").write_text("@.claude/orchestrator.md\n", encoding="utf-8")
         self.assertEqual(self.status("claude-md:import"), "pass")
 
+    def test_project_config_with_removed_review_keys_is_a_warning(self) -> None:
+        (self.project / ".claude").mkdir()
+        config = self.project / ".claude" / "orchestrator.md"
+        config.write_text("# proyecto\n- verificador obligatorio en: `src/**`\n", encoding="utf-8")
+        (self.project / "CLAUDE.md").write_text("@.claude/orchestrator.md\n", encoding="utf-8")
+        _code, checks, _ = self.run_doctor()
+        self.assertEqual(checks["claude-md:import"]["status"], "warn")
+        self.assertIn("ADR 0022", checks["claude-md:import"]["message"])
+        config.write_text("# proyecto\n", encoding="utf-8")
+        self.assertEqual(self.status("claude-md:import"), "pass")
+
     def test_work_dir_not_ignored_is_a_warning(self) -> None:
         (self.project / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
         self.assertEqual(self.status("gitignore:work"), "warn")

@@ -2,6 +2,7 @@
 
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
+> M5, en lo de que el instalador no reescribe un bloque ya instalado: sustituido por [0023](0023-instalador-reescribe-el-bloque.md), que lo reescribe al reinstalar.
 > M3 (experimento del `verificador` nivel 1 en sonnet) terminado por [0022](0022-revision-solo-a-peticion.md): la revisión independiente solo corre a petición y siempre en opus. El resto sigue.
 
 ## Contexto

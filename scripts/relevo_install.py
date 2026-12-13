@@ -390,10 +390,20 @@ def claude_block(template_text: str) -> str:
 
 
 def plan_claude_md(existing: str | None, template_text: str) -> tuple[str | None, bool]:
-    """Return ``(new_text_or_None_if_unchanged, relevo_owns_a_block)``."""
+    """Return ``(new_text_or_None_if_unchanged, relevo_owns_a_block)``.
+
+    An installed block is rewritten to the current template, so policy changes reach it (ADR 0023);
+    text outside the marks is never touched. A begin mark without its end mark is left as it is.
+    """
     if existing is not None:
-        if BEGIN_MARK in existing:
-            return None, True
+        start = existing.find(BEGIN_MARK)
+        if start != -1:
+            end = existing.find(END_MARK, start + 1)
+            if end == -1:
+                return None, True
+            end += len(END_MARK)
+            updated = existing[:start] + claude_block(template_text) + existing[end:]
+            return (None if updated == existing else updated), True
         if any(line.strip() == IMPORT_LINE for line in existing.splitlines()):
             return None, False
     base = existing or ""
