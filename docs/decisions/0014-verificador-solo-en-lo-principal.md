@@ -2,6 +2,8 @@
 
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
+> Sustituido por [0022](0022-revision-solo-a-peticion.md): el `verificador` ya no tiene disparadores automáticos; solo lo lanza una orden del usuario.
+
 ## Contexto
 - `/orch-stats` de un proyecto real, 30 días: 182 llamadas al `verificador` frente a 147 al `implementador`. De las de nivel 2, 32 de 100 fueron por `obligatorio`. El usuario nota que cambios sencillos tardan demasiado.
 - Con [0012](0012-verificacion-por-niveles.md), el nivel 0 exigía no cambiar comportamiento o ≤50 líneas cubiertas por un test, y una ruta "verificador obligatorio" del proyecto forzaba nivel 2 aunque el cambio fuera de una línea.

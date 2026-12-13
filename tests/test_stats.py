@@ -223,7 +223,7 @@ class StatsTests(unittest.TestCase):
         self.assertNotIn("riesgo-2-5", unknown)
 
     def test_known_reasons_match_the_policy(self) -> None:
-        # MOTIVOS in stats.py must list the slugs of policy.md §5.2 plus `escalado` from the verificador contract.
+        # MOTIVOS in stats.py must list the slugs of policy.md §5.2 (ADR 0022: only `revision`).
         stats = STATS.read_text(encoding="utf-8")
         start = stats.index("MOTIVOS = (")
         listed = set(re.findall(r'"([a-z-]+)"', stats[start : stats.index(")", start)]))
@@ -231,8 +231,8 @@ class StatsTests(unittest.TestCase):
         brief = next(x for x in policy.splitlines() if "`motivo` (slug:" in x)
         slugs = set(re.findall(r"`([a-z]+(?:-[a-z0-9]+)*)`", brief.split("`motivo` (slug:", 1)[1].split(")", 1)[0]))
         slugs.discard("riesgo-3")  # example of the riesgo-N family, matched by pattern
-        self.assertEqual(listed, slugs | {"escalado"})
-        self.assertIn("`escalado`", (ROOT / "agents" / "verificador.md").read_text(encoding="utf-8"))
+        self.assertEqual(listed, slugs)
+        self.assertEqual(slugs, {"revision"})
 
     def test_cost_per_record_and_total(self) -> None:
         opus = self.record("arquitecto", turns=1, model="claude-opus-5-5", cache_write=1000)

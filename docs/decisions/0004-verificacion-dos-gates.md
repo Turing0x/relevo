@@ -2,6 +2,8 @@
 
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
+> Sustituido en parte por [0022](0022-revision-solo-a-peticion.md): el segundo gate (`verificador`) ya no es automático; solo corre si el usuario pide una revisión independiente. El gate determinista sigue.
+
 ## Contexto
 La versión anterior exigía que el verificador fuera un modelo distinto al implementador: si implementaba opus, verificaba sonnet (`~/.claude/backups/orch-review-1792228240/orchestrator/policy.md`, línea 33).
 

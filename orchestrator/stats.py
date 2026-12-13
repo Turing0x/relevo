@@ -11,9 +11,11 @@ from statistics import median
 
 LOG = os.environ.get("ORCH_LOG") or os.path.expanduser("~/.claude/orchestrator/log.jsonl")
 WORKERS = ("Explore", "arquitecto", "clasificador", "implementador", "rapido", "verificador")
-# Slugs de motivo del §5.2 (policy.md) más `escalado` del verificador; riesgo-1..6 son elementos del §6bis.
-MOTIVOS = ("riesgo-medio", "tamano", "prompt", "lineas", "archivos", "arquitecto", "replan", "obligatorio",
-           "revision", "multitramo", "escalado")
+# Slugs de motivo del §5.2 (policy.md). Desde el ADR 0022 la revisión solo la pide el usuario.
+MOTIVOS = ("revision",)
+# Slugs de antes del ADR 0022, para los registros antiguos del log; riesgo-1..6 eran elementos del §6bis.
+MOTIVOS_ANTERIORES = ("riesgo-medio", "tamano", "prompt", "lineas", "archivos", "arquitecto", "replan",
+                      "obligatorio", "multitramo", "escalado")
 
 # $/MTok de lista, tabla del 2026-11-03. Estimación: revisar contra la página de precios antes de fiarse.
 PRICES = {
@@ -103,7 +105,7 @@ def main():
           + (f"; {unpriced} registros sin precio" if unpriced else ""))
     vrs = rows.get("verificador", [])
     if any(isinstance(r.get("nivel"), str) for r in vrs):
-        print("\nPor nivel (verificador, por modelo; el nivel 0 no lanza worker y solo consta en §7)")
+        print("\nPor nivel (verificador, por modelo; la revisión específica en línea no lanza worker)")
         lv = defaultdict(list)
         for r in vrs:
             lv[(r["nivel"] if isinstance(r.get("nivel"), str) else "?",
@@ -115,7 +117,7 @@ def main():
                 if isinstance(r.get("motivo"), str):
                     mot[r["motivo"]] += 1
                     rej[r["motivo"]] += r.get("status") == "RECHAZADO"
-                    if r["motivo"] not in MOTIVOS and not re.fullmatch(r"riesgo-[1-6](-[1-6])*", r["motivo"]):
+                    if r["motivo"] not in MOTIVOS + MOTIVOS_ANTERIORES and not re.fullmatch(r"riesgo-[1-6](-[1-6])*", r["motivo"]):
                         unknown[r["motivo"]] += 1
             rech = sum(r.get("status") == "RECHAZADO" for r in rs)
             # motivo:n(R:k) = n revisiones con ese motivo, k de ellas RECHAZADO.

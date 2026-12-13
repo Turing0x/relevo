@@ -7,7 +7,7 @@ Este archivo cubre qué es el orquestador, sus componentes, el recorrido de una 
 El orquestador reparte el trabajo de una sesión de Claude Code entre tres familias de modelos (haiku, sonnet, opus) según el tipo de tarea. Aporta tres cosas que un único agente no da:
 
 - **Aislamiento de contexto.** Las lecturas ruidosas (búsquedas amplias, logs, salida de tests) ocurren en un worker y al router solo vuelve un reporte corto (`~/.claude/orchestrator/policy.md:7`, `:44`).
-- **Revisión independiente.** Un `verificador` con contexto limpio revisa el trabajo sin ver el razonamiento de quien lo hizo (`~/.claude/orchestrator/policy.md:48-53`).
+- **Revisión independiente, solo a petición.** Un `verificador` con contexto limpio revisa el alcance que nombra el usuario sin ver el razonamiento de quien lo hizo; nunca se lanza sola ([ADR 0022](decisions/0022-revision-solo-a-peticion.md), `~/.claude/orchestrator/policy.md:48-53`).
 - **Paralelismo real**: la petición se parte en subtareas y las independientes, con archivos disjuntos, van en olas de hasta 4 workers (`~/.claude/orchestrator/policy.md:30`, `:37`).
 - **Coste.** La búsqueda amplia y el trabajo mecánico van a haiku (`Explore`, `rapido`), mucho más barato que la sesión principal (`~/.claude/orchestrator/policy.md:7`).
 
@@ -57,13 +57,13 @@ flowchart TD
     L -->|búsqueda amplia| E[Explore · haiku]
     L -->|mecánica| RA[rapido · haiku]
     L -->|implementación| I[implementador · sonnet]
-    L -->|arquitectura / bug difícil| A[arquitecto · opus]
+    L -->|"arquitectura / bug difícil, sesión no opus"| A[arquitecto · opus]
     A -->|plan en .claude/work/| I
     E & RA & I -->|reporte ESTADO| R
     R -->|código terminado| G1[gate determinista: test/lint/build]
     G1 -->|rojo| R
-    G1 -->|verde, nivel 1 o 2| V[verificador · opus]
-    G1 -->|verde, nivel 0| R
+    G1 -->|verde| R
+    R -->|usuario pide revisión independiente| V[verificador · opus]
     V -->|VEREDICTO + Causa| R
     R -->|consolidación final| U
     H1[[block-force-push]] -.bloquea.-> R & RA & I & A & V
@@ -84,11 +84,11 @@ Tarea ilustrativa: "añade validación de email al endpoint de registro" en un p
 | 3 | Router aplica tabla B: `implementacion`, 3 archivos → `implementador` | — | — | — | `~/.claude/orchestrator/policy.md:31` |
 | 4 | `implementador` | sonnet, effort medium | Brief (sin historial de chat), CLAUDE.md de usuario y proyecto | `ESTADO: OK`, archivos, verificación, pendientes, `Riesgo:` | `~/.claude/orchestrator/policy.md:42`, `~/.claude/agents/implementador.md` |
 | 5 | Router: gate determinista con el comando de test/lint/build del proyecto | — | — | Verde o rojo | `~/.claude/orchestrator/policy.md:47` |
-| 6 | `verificador` (nivel 1: riesgo medio, ≤200 líneas) | opus, effort medium | Petición original literal, criterios, archivos, `base_commit`, `modo`, `nivel` con `motivo` y resultado del gate 1; nunca el razonamiento del implementador | `VEREDICTO`, `Causa`, hallazgos, comandos, `Nivel` | `~/.claude/orchestrator/policy.md:48-53`, `~/.claude/agents/verificador.md` |
-| 7 | Router: `APROBADO` → consolidación final | — | — | ≤4 líneas: gates, archivos, pendientes, ruta usada | `~/.claude/orchestrator/policy.md:21`, `:70` |
+| 6 | Sin revisión: el usuario no la pidió. Si pide una revisión independiente de un alcance, `verificador` (opus, effort medium) recibe la petición original literal, el `alcance`, criterios, archivos, `base_commit`, `modo`, `nivel: 2` con `motivo: revision` y el resultado del gate 1; nunca el razonamiento del implementador | — | — | `VEREDICTO`, `Causa`, hallazgos, `Comandos`, `Nivel`, solo si se pidió | `~/.claude/orchestrator/policy.md:48-53` |
+| 7 | Router: consolidación final | — | — | ≤4 líneas: gates, revisión hecha o «no pedida», archivos, pendientes, ruta usada | `~/.claude/orchestrator/policy.md:21`, `:70` |
 | 8 | Hook `orch-telemetry` en cada fin de worker | — | Transcript del worker | Una línea en `log.jsonl` | `~/.claude/hooks/orch-telemetry:82-102` |
 
-Si el paso 6 devuelve `RECHAZADO`, ver [routing.md](routing.md#paso-2-tabla-a-respuestas-de-worker-y-acciones-sensibles). Ejemplos completos en [examples/](examples/implementacion-con-rechazo.md).
+Si una revisión pedida devuelve `RECHAZADO`, los hallazgos van al usuario y solo se arreglan si lo pide; ver [routing.md](routing.md#paso-2-tabla-a-respuestas-de-worker-y-acciones-sensibles). Ejemplos completos en [examples/](examples/implementacion-con-rechazo.md).
 
 ## Invariantes
 
@@ -105,9 +105,10 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 | Siempre se pide confirmación humana antes de una referencia explícita a `.env`, claves o credenciales en Bash, Grep o Read. | Claude Code: hook `guard-secrets` + `Read(**/.env*)`/`Edit(**/.env*)` en `ask` | `~/.claude/hooks/guard-secrets`, `~/.claude/settings.json:51`, `:55` |
 | Se registra una línea de telemetría cuando un worker con nombre y transcript termina con un reporte. No hay línea si se detiene por `maxTurns` o por un error de API (no se dispara `SubagentStop`), y en `claude -p` depende de la versión: con 2.1.312 salía antes de que corriera el hook `async` (E2E), con 2.1.322 sí deja línea (auditoría del 2026-11-11). | Claude Code: hook `SubagentStop` | `~/.claude/settings.json:81-91`, `~/.claude/hooks/orch-telemetry:86-87` |
 | `Explore`, `verificador` nunca editan archivos. | Claude Code: hook `guard-workers` (exit 2) para las herramientas de escritura y las escrituras por Bash que reconoce, salvo en un temporal fuera del proyecto. No cubre intérpretes, scripts ni lo que escriban los tests ([ADR 0013](decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)) | `~/.claude/hooks/guard-workers`, `~/.claude/agents/Explore.md:10`, `~/.claude/agents/verificador.md:12` |
+| La revisión (específica o independiente) solo se hace cuando la ordena el usuario, sobre el alcance que nombra. | Solo política ([ADR 0022](decisions/0022-revision-solo-a-peticion.md)) | `~/.claude/orchestrator/policy.md:48-51` |
 | Nunca se lanza `verificador` sobre un gate determinista en rojo. | Solo política | `~/.claude/orchestrator/policy.md:47` |
 | El `verificador` nunca recibe el razonamiento del implementador. | Solo política | `~/.claude/orchestrator/policy.md:53` |
-| Nunca más de 1 llamada a `arquitecto` ni más de 2 ciclos por tarea sin aprobación. | Solo política; el contador vive en el logbook `estado.md` y `orch-resume` lo reinyecta tras compactar o reanudar | `~/.claude/orchestrator/policy.md:35-36`, `:38` |
+| Nunca más de 1 diseño (en línea o `arquitecto`) ni más de 2 ciclos por tarea sin aprobación. | Solo política; el contador vive en el logbook `estado.md` y `orch-resume` lo reinyecta tras compactar o reanudar | `~/.claude/orchestrator/policy.md:35-36`, `:38` |
 | Las acciones sensibles siempre pasan por AskUserQuestion. | Solo política, salvo lo cubierto por permisos y hooks | `~/.claude/orchestrator/policy.md:15`, `:57-58` |
 | Una config de proyecto nunca relaja la política. | Solo política | `~/.claude/orchestrator/policy.md:73` |
 
@@ -115,7 +116,7 @@ La columna "Impuesto por" distingue lo que Claude Code garantiza de lo que depen
 
 | Estado | Dónde vive | Quién lo lee |
 |---|---|---|
-| Contadores de presupuesto (llamadas a `arquitecto`, ciclos), tramos o subtareas con ola y `depende de`, último veredicto y siguiente paso | Contexto del router y, si la tarea usa `arquitecto`, tiene más de un tramo o subtarea o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
+| Contadores de presupuesto (diseños, en el contador `arquitecto: N/1`, y ciclos), tramos o subtareas con ola y `depende de`, último veredicto y siguiente paso | Contexto del router y, si la tarea tiene diseño, tiene más de un tramo o subtarea o no se puede retomar solo con la petición y el diff, el logbook `<raíz git>/.claude/work/<tarea>/estado.md` (`~/.claude/orchestrator/policy.md:38`). Tras compactar o reanudar, el hook `orch-resume` imprime el logbook activo y sus contadores mandan | Router; `orch-resume` en `SessionStart` |
 | Plan y reportes largos | `<raíz git>/.claude/work/` | Router y workers por ruta |
 | Telemetría | `~/.claude/orchestrator/log.jsonl` | Solo `stats.py` / `/orch-stats`; el router no la consulta al enrutar |
 | Memoria persistente de workers | No existe (ningún worker declara `memory:`) | — |
