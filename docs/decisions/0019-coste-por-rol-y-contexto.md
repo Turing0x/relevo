@@ -2,6 +2,8 @@
 
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
+> M3 (experimento del `verificador` nivel 1 en sonnet) terminado por [0022](0022-revision-solo-a-peticion.md): la revisión independiente solo corre a petición y siempre en opus. El resto sigue.
+
 ## Contexto
 `/orch-stats` no mostraba dinero, solo tokens. Con la tabla de precios nueva (M8, abajo) la salida real de los últimos 30 días, a precio de lista y sin thinking (infraestima), es:
 

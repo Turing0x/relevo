@@ -492,33 +492,42 @@ class EffortCapTests(unittest.TestCase):
         self.assertIn("`effort` máximo `medium`", read("orchestrator", "policy.md"))
 
 
-class VerifierLevelTests(unittest.TestCase):
+class ReviewOnDemandTests(unittest.TestCase):
+    """ADR 0022: reviews (specific or independent) only when the user orders them, on the scope they name."""
+
     def section_5(self) -> str:
         return read("orchestrator", "policy.md").split("## 5.", 1)[1].split("\n## ", 1)[0]
 
-    def test_level_edge_cases_are_explicit(self) -> None:
+    def test_policy_reviews_only_on_user_order(self) -> None:
         text = self.section_5()
-        self.assertIn("sin repo git", text)
-        self.assertIn("nunca docs que actúan como código", text)
-        self.assertIn("ignora `nivel` y no escala", read("agents", "verificador.md"))
-
-    def test_policy_defines_the_three_levels(self) -> None:
-        text = self.section_5()
-        for needle in ("Nivel 0", "Nivel 1", "Nivel 2", "primer nivel que cumpla", "salvo que ya ejecutaras"):
+        needles = (
+            "solo por orden explícita del usuario",
+            "nunca la lanza ni la exige por su cuenta",
+            "**Específica**",
+            "**Independiente**",
+            "Sin orden de revisión no hay revisión",
+            "`alcance` literal",
+            "salvo que ya ejecutaras",
+        )
+        for needle in needles:
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
-        self.assertNotIn("riesgo medio+ o >1 archivo", text)
+        for old in ("Nivel 0", "Nivel 1", "primer nivel que cumpla", "verificador obligatorio"):
+            with self.subTest(old=old):
+                self.assertNotIn(old, read("orchestrator", "policy.md"))
 
-    def test_policy_keeps_recheck_and_records_level_zero(self) -> None:
+    def test_policy_keeps_recheck_and_reports_review_in_section_7(self) -> None:
         policy = read("orchestrator", "policy.md")
-        self.assertIn("el nivel 0 solo queda aquí", policy.split("## 7.", 1)[1].split("\n## ", 1)[0])
-        self.assertIn("modo: recheck", policy.split("## 3.", 1)[1].split("\n## ", 1)[0])
+        self.assertIn("«no pedida»", policy.split("## 7.", 1)[1].split("\n## ", 1)[0])
+        self.assertIn("`modo: recheck`", self.section_5())
+        self.assertIn("tampoco puede hacer obligatoria la revisión", policy.split("## 8.", 1)[1].split("\n## ", 1)[0])
 
-    def test_verifier_agent_states_levels(self) -> None:
+    def test_verifier_agent_reviews_the_scope(self) -> None:
         text = read("agents", "verificador.md")
-        for needle in ("Nivel:", "escalado", "no repitas la suite", "Sin gate 1 en el brief"):
+        for needle in ("Nivel:", "`alcance`", "nada más", "no repitas la suite", "Sin gate 1 en el brief"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
+        self.assertNotIn("escalado", text)
 
     def test_old_verifier_trigger_is_gone(self) -> None:
         old = (
@@ -571,18 +580,12 @@ class CostPolicyTests(unittest.TestCase):
                 self.assertIn(needle, policy)
                 self.assertIn(needle, read("agents", "clasificador.md"))
 
-    def test_sonnet_only_for_level_1_experiment(self) -> None:
+    def test_independent_review_runs_on_opus_only(self) -> None:
         section = read("orchestrator", "policy.md").split("## 5.", 1)[1].split("\n## ", 1)[0]
-        needles = ("(opus; contexto limpio", "ADR 0019", "escalado", "no consume ciclo", "recheck", "siempre en opus")
-        for needle in (*needles, "verificador_modelo: opus"):
-            with self.subTest(needle=needle):
-                self.assertIn(needle, section)
-        self.assertIn('nivel 1 en modo `normal` se lanza con `model: "sonnet"`', section)
+        self.assertIn("`verificador` en opus, con contexto limpio", section)
         policy = read("orchestrator", "policy.md")
-        self.assertEqual(policy.count("sonnet"), section.count("sonnet") + policy.count("`implementador` (sonnet)"))
-
-    def test_project_template_can_disable_the_experiment(self) -> None:
-        self.assertIn("verificador_modelo: opus", read("orchestrator", "project-template.md"))
+        self.assertEqual(policy.count("sonnet"), policy.count("`implementador` (sonnet)"))
+        self.assertNotIn("verificador_modelo", read("orchestrator", "project-template.md"))
 
     def test_compact_instructions_keep_the_logbook_data(self) -> None:
         policy = read("orchestrator", "policy.md")
@@ -610,7 +613,7 @@ class ImplementerQualityTests(unittest.TestCase):
         text = read("agents", "verificador.md")
         for needle in (
             "complejidad evitable",
-            "En nivel 2 o `nivel` ausente",
+            "Modo normal: revisión completa dentro del alcance",
             "siempre `[advertencia]`",
             "nunca bloqueante",
         ):

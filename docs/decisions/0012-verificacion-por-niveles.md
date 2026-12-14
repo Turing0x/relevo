@@ -2,6 +2,8 @@
 
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
+> Sustituido en parte por [0022](0022-revision-solo-a-peticion.md): los niveles 0, 1 y 2 automáticos desaparecen; una revisión independiente pedida es siempre completa dentro de su alcance. El tope de effort `medium` sigue.
+
 ## Contexto
 El `verificador` consumía ≈240 min, el 26 % del tiempo de workers (63 llamadas en 15 días por `agent_id` único con su última fila, log anterior a 2026-11-05 10:58:09, mediana 160 s; la suma de tiempo y el porcentaje excluyen ejecuciones de más de 3 h: 2 de `verificador` y 5 de `implementador`), y repetía la suite que el gate determinista ya había pasado (17 % de su tiempo). El disparador "riesgo medio+ o >1 archivo" no distinguía un renombrado de un rediseño.
 
