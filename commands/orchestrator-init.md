@@ -15,7 +15,7 @@ En el repo:
 6. Muestra diff resumido. No hagas commit.
 
 7. Solo modo multi-repo, en la carpeta raíz (motivo: Claude Code solo aplica el `settings.json` de la carpeta donde arranca la sesión, y los CLAUDE.md de subcarpetas se cargan tarde):
-   - `.claude/orchestrator.md` de raíz: indica que no es repo git, lista los `orchestrator.md` de cada subrepo (mandan dentro de su carpeta; leerlos antes de actuar en él), verificación por subrepo, todas las rutas sensibles con prefijo `<subrepo>/`, presupuesto igual o menor, verificador obligatorio también en cambios que toquen varios subrepos, `.claude/work/` siempre dentro del subrepo afectado y `HANDOFF.md` único en la raíz.
+   - `.claude/orchestrator.md` de raíz: indica que no es repo git, lista los `orchestrator.md` de cada subrepo (mandan dentro de su carpeta; leerlos antes de actuar en él), verificación por subrepo, todas las rutas sensibles con prefijo `<subrepo>/`, presupuesto igual o menor, `.claude/work/` siempre dentro del subrepo afectado y `HANDOFF.md` único en la raíz.
    - `CLAUDE.md` de raíz con `@.claude/orchestrator.md` (paso 2).
    - `.claude/settings.json` de raíz: `ask` con `Edit(./<subrepo>/<ruta>)` por cada ruta sensible de cada subrepo y `deny` `Read(./<subrepo>/.env*)` por cada subrepo con .env. Fusiona; no toques `settings.local.json`.
    - Sin `.gitignore` en la raíz.

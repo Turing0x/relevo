@@ -16,10 +16,10 @@ relevo es un conjunto de archivos para [Claude Code](https://code.claude.com/doc
 Frente a usar un único agente para todo, aporta tres cosas (fuente: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), «Propósito»):
 
 - **Aislamiento de contexto.** Las lecturas ruidosas (búsquedas amplias, logs, salida de tests) ocurren dentro de un worker. Al router solo vuelve un reporte corto.
-- **Revisión independiente.** Un `verificador` empieza con el contexto limpio y revisa el trabajo sin ver el razonamiento de quien lo hizo.
+- **Revisión independiente, cuando la pides.** Un `verificador` empieza con el contexto limpio y revisa el trabajo sin ver el razonamiento de quien lo hizo. Las revisiones nunca se lanzan solas: las ordenas tú y nombras el alcance, por ejemplo «revisa del formulario solo el paso 2» (en línea) o «hazme una revisión independiente del formulario completo» (`verificador`). Ver [ADR 0022](docs/decisions/0022-revision-solo-a-peticion.md).
 - **Paralelismo real**: la petición se parte en subtareas y las independientes, con archivos disjuntos, van en olas de hasta 4 workers.
 
-Además, las reglas críticas para la seguridad (nada de force push, pedir confirmación antes de tocar secretos, sin sub-subagentes) las imponen los permisos y los hooks de Claude Code, no solo el prompt. La propia política ordena al router **no** delegar cuando no aplica ninguno de los motivos anteriores: un worker arranca en frío y pierde contexto, así que las tareas pequeñas se hacen en línea.
+Además, las reglas críticas para la seguridad (nada de force push, pedir confirmación antes de tocar secretos, sin sub-subagentes) las imponen los permisos y los hooks de Claude Code, no solo el prompt. La propia política ordena al router **no** delegar cuando no aplica ninguno de los motivos anteriores: un worker arranca en frío y pierde contexto, así que las tareas pequeñas se hacen en línea. Por lo mismo, si la sesión principal corre en opus, diseña ella misma la arquitectura y los bugs difíciles en vez de pasar un plan de `arquitecto` a `implementador`: planificar e implementar una misma funcionalidad comparten demasiado contexto para repartirlo por roles ([ADR 0021](docs/decisions/0021-diseno-en-linea.md)). Los workers siguen haciendo las lecturas ruidosas, las olas en paralelo y la revisión.
 
 Los seis workers y sus modelos:
 
@@ -29,8 +29,8 @@ Los seis workers y sus modelos:
 | `Explore` | haiku | Búsqueda amplia de solo lectura |
 | `rapido` | haiku | Tareas mecánicas simples |
 | `implementador` | sonnet | Implementación acotada (1-5 archivos) |
-| `arquitecto` | opus | Arquitectura y bugs difíciles; entrega un plan |
-| `verificador` | opus | Revisión y tests independientes |
+| `arquitecto` | opus | Arquitectura y bugs difíciles cuando la sesión principal no es opus; entrega un plan |
+| `verificador` | opus | Revisión y tests independientes, solo cuando la pides |
 
 ### Cómo fluye una tarea
 
@@ -44,12 +44,13 @@ flowchart TD
     L -->|búsqueda amplia| E[Explore · haiku]
     L -->|mecánica| RA[rapido · haiku]
     L -->|implementación| I[implementador · sonnet]
-    L -->|arquitectura / bug difícil| A[arquitecto · opus]
+    L -->|"arquitectura / bug difícil, sesión no opus"| A[arquitecto · opus]
     A -->|plan en .claude/work/| I
     E & RA & I -->|reporte ESTADO| R
     R -->|código terminado| G1[gate determinista: test/lint/build]
     G1 -->|rojo| R
-    G1 -->|verde, nivel 1 o 2| V[verificador · opus]
+    G1 -->|verde| R
+    R -->|pides revisión independiente| V[verificador · opus]
     V -->|VEREDICTO + Causa| R
     R -->|consolidación final| U
     H1[[block-force-push]] -.bloquea.-> R & RA & I & A & V
@@ -140,11 +141,11 @@ Aviso de permisos: Claude Code evalúa los permisos sobre el comando **ya reescr
 3. Tabla B: `implementacion` con 3 archivos va a `implementador`.
 4. `implementador` recibe un brief autocontenido (sin historial de chat) y devuelve un reporte corto que empieza por `ESTADO: OK`.
 5. El router ejecuta el gate determinista: test/lint/build del proyecto.
-6. Como el riesgo es medio y el diff es pequeño, un `verificador` hace una revisión de foco (nivel 1) con contexto limpio. Recibe la petición original, los criterios de aceptación, la lista de archivos y el resultado del gate, nunca el razonamiento del implementador.
-7. `APROBADO` lleva a un resumen final de máximo 4 líneas: gates, archivos cambiados, pendientes de aprobación y ruta usada.
+6. No hay revisión salvo que la pidas. Si después dices «hazme una revisión independiente de la validación», un `verificador` revisa exactamente ese alcance con contexto limpio. Recibe la petición original, tu alcance, los criterios de aceptación, la lista de archivos y el resultado del gate, nunca el razonamiento del implementador. Sin «independiente», la revisión de ese alcance la hace el propio router.
+7. Un resumen final de máximo 4 líneas: gates, revisión hecha o «no pedida», archivos cambiados, pendientes de aprobación y ruta usada.
 8. En segundo plano, `orch-telemetry` añade una línea a `log.jsonl` cada vez que termina un worker.
 
-Si el paso 6 devuelve `RECHAZADO`, la política re-briefea al implementador o pide un replan a `arquitecto`, según la causa indicada. Presupuesto: como máximo 1 llamada a `arquitecto` y 2 ciclos implementar→verificar por tarea. Recorrido completo: [`docs/examples/implementacion-con-rechazo.md`](docs/examples/implementacion-con-rechazo.md).
+Si una revisión que pediste encuentra problemas, el router te los cuenta y solo los arregla si se lo dices. Presupuesto: como máximo 1 diseño por tarea y 2 gates deterministas en rojo. Recorrido completo: [`docs/examples/implementacion-con-rechazo.md`](docs/examples/implementacion-con-rechazo.md).
 
 **Una acción sensible.** «Sube los cambios y despliega a producción.» El router debe parar y preguntarte, indicando los comandos exactos, su alcance y cómo deshacerlos. Si apruebas el push, Claude Code vuelve a preguntar porque `Bash(git push:*)` está en `permissions.ask`, y `block-force-push` solo lo deja pasar si no es un force push. Un force push lo deniegan `permissions.deny` y el hook aunque lo apruebes en el chat. Detalles y variantes: [`docs/examples/accion-sensible.md`](docs/examples/accion-sensible.md).
 
@@ -169,7 +170,7 @@ Léelo antes de fiarte de él.
 - **`guard-secrets` es defensa en profundidad, no un sandbox.** Pide confirmación cuando una llamada nombra explícitamente `.env`, claves privadas o credenciales. Según la cabecera del propio hook, no detecta: un grep recursivo sobre un directorio sin nombrar el secreto, la carga implícita (dotenv, `printenv` tras `source`), la ofuscación, los scripts ni la herramienta `Glob`. También da falsos positivos (nombres de secreto usados como patrón de búsqueda, `curl … | sh`). Si la entrada es ilegible o falla internamente, pide confirmación (falla cerrado, [ADR 0013](docs/decisions/0013-hooks-cerrados-y-workers-de-solo-lectura.md)).
 - **`block-force-push` tiene huecos conocidos.** No detecta una variable que contenga `git` (`G=git; $G push -f`) ni un push dentro de un script (`bash push.sh`). Bloquea lo que no puede ver, como `curl … | sh`, los alias de git y las variables `GIT_CONFIG_*`, y falla cerrado si hay un error interno. Ver [`SECURITY.md`](SECURITY.md#ai-orchestrator-specific-risks) (en inglés).
 - **`Explore` y `verificador` tienen `Bash`.** El hook `guard-workers` bloquea sus escrituras (redirecciones, `tee`, `sed -i`, `rm`, `git stash`…) fuera de un directorio temporal, pero no detecta lo que escriban intérpretes (`python -c`), scripts o la ejecución de tests.
-- **Los contadores de presupuesto solo se persisten si el router los escribe.** El número de llamadas a `arquitecto` y de ciclos de revisión vive en el logbook `.claude/work/<tarea>/estado.md`, que el hook `orch-resume` imprime tras compactar o reanudar. Escribir el logbook es texto de política, no se impone.
+- **Los contadores de presupuesto solo se persisten si el router los escribe.** El número de diseños y de ciclos de revisión vive en el logbook `.claude/work/<tarea>/estado.md`, que el hook `orch-resume` imprime tras compactar o reanudar. Escribir el logbook es texto de política, no se impone.
 - **Los tokens de salida de la telemetría son estimaciones** (caracteres generados dividido entre 4, sin contar el thinking). Los tokens de entrada y de caché salen del transcript.
 - **Se instala a nivel de usuario.** Afecta a todos los proyectos que abras con Claude Code y añade reglas `ask` globales y hooks a tu `settings.json`.
 - **`Explore` sustituye al integrado.** El archivo del worker se llama `Explore` para pisar al agente integrado de Claude Code del mismo nombre. Confirmado por los tests end-to-end con Claude Code 2.1.312 (comprobación 1 de [`docs/audit-pending.md`](docs/audit-pending.md)).

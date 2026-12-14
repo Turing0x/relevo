@@ -59,6 +59,10 @@
       "type": "string",
       "description": "Obligatorio solo para verificador (~/.claude/orchestrator/policy.md:53)."
     },
+    "alcance": {
+      "type": "string",
+      "description": "Solo verificador. Alcance de la revisión, literal del usuario (p. ej. «paso 2 del formulario»). Ausente = el de la petición original (policy.md:48, :53)."
+    },
     "hallazgos_previos": {
       "type": "string",
       "description": "En re-brief y replan (~/.claude/orchestrator/policy.md:19-20)."
@@ -73,7 +77,7 @@
         "normal",
         "recheck"
       ],
-      "description": "Solo verificador. recheck tras RECHAZADO con Causa: implementación (policy.md:36)."
+      "description": "Solo verificador. recheck cuando el usuario pide revisar de nuevo solo lo que falló (policy.md:50)."
     },
     "recheck_findings": {
       "type": "array",
@@ -87,24 +91,15 @@
         1,
         2
       ],
-      "description": "Solo verificador. Ausente = 2. El nivel 0 no lanza worker (policy.md:48-51)."
+      "description": "Solo verificador. Desde el ADR 0022 el router envía siempre 2; 1 queda por compatibilidad (policy.md:50, :53)."
     },
     "motivo_nivel": {
       "type": "string",
       "pattern": "^[a-z0-9-]{1,30}$",
       "examples": [
-        "riesgo-3",
-        "riesgo-medio",
-        "tamano",
-        "prompt",
-        "lineas",
-        "archivos",
-        "arquitecto",
-        "replan",
-        "obligatorio",
-        "revision",
-        "multitramo"
-      ]
+        "revision"
+      ],
+      "description": "Solo verificador. Desde el ADR 0022, `revision`; los slugs anteriores (riesgo-N, tamano, obligatorio…) siguen siendo válidos por el patrón."
     },
     "gate1": {
       "type": "string",

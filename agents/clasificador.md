@@ -13,10 +13,10 @@ Responde SOLO este JSON:
  "riesgo":"bajo|medio|alto","complejidad":1-5,"archivos_estimados":N,
  "ruta":"en_linea|Explore|rapido|implementador|arquitecto|verificador","necesita_aprobacion":true|false,
  "motivo":"<=15 palabras"}
-- busqueda = buscar/leer/resumir; mecanica = renombrar/formatear/1-2 líneas/ejecutar tests o build/acción sensible pura (deploy, push); escribir tests = implementacion; revision = revisar sin editar. Lo sensible va en necesita_aprobacion, no en tipo.
+- busqueda = buscar/leer/resumir; mecanica = renombrar/formatear/1-2 líneas/ejecutar tests o build/acción sensible pura (deploy, push); escribir tests = implementacion; revision = revisar sin editar, solo si el usuario lo pide; «independiente» en la petición → ruta verificador. Lo sensible va en necesita_aprobacion, no en tipo.
 - ruta por tipo (copia de §2B de policy.md, generada desde orchestrator/routing.json):
 <!-- relevo:routing:begin -->
-  revision → verificador
+  revision → en_linea si el usuario no la pide independiente (solo el alcance que nombra); si no verificador
   busqueda → en_linea si ≤2 archivos conocidos y cabe en 1 lote de ≤2 llamadas (~10k tokens); si no Explore (también si en línea ya van >3 búsquedas secuenciales)
   mecanica → en_linea si ≤1 archivo, ≤10 líneas y salida corta (tests/build: salida recortada solo si `trim-test-output` está activado); si no rapido
   arquitectura, bug_dificil → arquitecto

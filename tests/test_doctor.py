@@ -343,6 +343,16 @@ class BrokenInstallTests(DoctorCase):
         (self.prefix / "CLAUDE.md").write_text("# mío\n", encoding="utf-8")
         self.assert_fails("claude-md:import")
 
+    def test_claude_md_with_the_pre_0021_arquitecto_line_is_a_warning(self) -> None:
+        claude_md = self.prefix / "CLAUDE.md"
+        text = claude_md.read_text(encoding="utf-8")
+        self.assertNotIn(doctor.STALE_ARQUITECTO_LINE, text)
+        stale = "- Arquitectura y bugs difíciles: siempre vía `arquitecto` (§2B).\n"
+        claude_md.write_text(text + stale, encoding="utf-8")
+        _code, checks, _ = self.run_doctor()
+        self.assertEqual(checks["claude-md:import"]["status"], "warn")
+        self.assertIn("ADR 0021", checks["claude-md:import"]["message"])
+
     def test_project_config_not_imported_is_a_warning(self) -> None:
         (self.project / ".claude").mkdir()
         (self.project / ".claude" / "orchestrator.md").write_text("# proyecto\n", encoding="utf-8")
