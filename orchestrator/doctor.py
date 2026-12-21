@@ -551,8 +551,11 @@ def has_line(path: Path, line: str) -> bool:
         return False
 
 
-# Phrase of the CLAUDE.md block before ADR 0021; the installer never rewrites an installed block.
+# Phrase of the CLAUDE.md block before ADR 0021. Since ADR 0023 the installer rewrites the block; the warning
+# remains for installs made with --no-claude-md or by hand.
 STALE_ARQUITECTO_LINE = "siempre vía `arquitecto`"
+# Project config keys removed by ADR 0022: a review only runs when the user orders it.
+STALE_PROJECT_KEYS = ("verificador obligatorio", "verificador_modelo")
 
 
 def check_claude_md(ctx: Context) -> Result:
@@ -590,6 +593,18 @@ def check_claude_md(ctx: Context) -> Result:
                 "warn",
                 f"{project_config} existe pero el CLAUDE.md del proyecto no lo importa",
                 "ejecuta /orchestrator-init o añade @.claude/orchestrator.md al CLAUDE.md de la raíz",
+            )
+        try:
+            config_text = project_config.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            config_text = ""
+        stale_keys = [key for key in STALE_PROJECT_KEYS if key in config_text]
+        if stale_keys:
+            return Result(
+                cid,
+                "warn",
+                f"{project_config} aún tiene {', '.join(stale_keys)}, que la política ignora (ADR 0022)",
+                "ejecuta /orchestrator-init o borra esas líneas",
             )
         return ok(cid, "CLAUDE.md global importa la política y el del proyecto su .claude/orchestrator.md")
     return ok(cid, f"{claude_md} importa la política")

@@ -2,6 +2,7 @@
 
 ADR del orquestador. Términos en [../GLOSSARY.md](../GLOSSARY.md). Rutas absolutas desde `~/.claude/` salvo indicación.
 
+> El aviso por el bloque antiguo de `CLAUDE.md` se completa con [0023](0023-instalador-reescribe-el-bloque.md): reinstalar ya reescribe el bloque.
 > Sustituido en parte por [0022](0022-revision-solo-a-peticion.md): el diseño en línea ya no lleva `verificador` de nivel 2 automático, y el criterio de reversión (a) ya no se puede medir. Siguen el criterio (b) y la comparación de coste.
 
 ## Contexto

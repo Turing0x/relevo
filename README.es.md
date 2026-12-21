@@ -111,7 +111,7 @@ El prefijo por defecto es `~/.claude`. No se escribe nada fuera de él.
 | `orchestrator/{policy.md,project-template.md,stats.py,doctor.py,statusline.py,routing.json}`, `scripts/render_routing.py` | `orchestrator/` | Se copian (`doctor.py` reutiliza `render_routing.py` y `routing.json` en su comprobación `routing:sync`) |
 | `docs/**` | `orchestrator/docs/**` | Se copian |
 | `templates/settings.example.json` | `settings.json` | Se **fusiona**, nunca se sobrescribe (ver abajo) |
-| `templates/CLAUDE.md.example` | `CLAUDE.md` | Se añade como un bloque entre `<!-- relevo:begin -->` y `<!-- relevo:end -->`, salvo que el archivo ya tenga una línea `@orchestrator/policy.md` |
+| `templates/CLAUDE.md.example` | `CLAUDE.md` | Se añade como un bloque entre `<!-- relevo:begin -->` y `<!-- relevo:end -->`, salvo que el archivo ya tenga una línea `@orchestrator/policy.md`. Al reinstalar, el bloque se reescribe con la plantilla actual (con backup) y el texto de fuera de las marcas no se toca |
 
 Lo que añade la fusión de settings, tomado de [`templates/settings.example.json`](templates/settings.example.json):
 

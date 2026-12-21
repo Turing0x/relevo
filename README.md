@@ -113,7 +113,7 @@ Default prefix is `~/.claude`. Nothing is written outside it.
 | `orchestrator/{policy.md,project-template.md,stats.py,doctor.py,statusline.py,routing.json}`, `scripts/render_routing.py` | `orchestrator/` | Copied (`doctor.py` reuses `render_routing.py` and `routing.json` for its `routing:sync` check) |
 | `docs/**` | `orchestrator/docs/**` | Copied |
 | `templates/settings.example.json` | `settings.json` | **Merged**, never overwritten (see below) |
-| `templates/CLAUDE.md.example` | `CLAUDE.md` | Appended as a block between `<!-- relevo:begin -->` and `<!-- relevo:end -->`, unless the file already has an `@orchestrator/policy.md` line |
+| `templates/CLAUDE.md.example` | `CLAUDE.md` | Appended as a block between `<!-- relevo:begin -->` and `<!-- relevo:end -->`, unless the file already has an `@orchestrator/policy.md` line. A reinstall rewrites the block to the current template (with a backup) and never touches text outside the marks |
 
 What the settings merge adds, taken from [`templates/settings.example.json`](templates/settings.example.json):
 

@@ -369,6 +369,36 @@ class IdempotencyAndSafetyTests(InstallerCase):
         self.assertEqual(self.uninstall().returncode, 0)
         self.assertEqual((self.prefix / "CLAUDE.md").read_text(encoding="utf-8"), original)
 
+    def test_reinstall_rewrites_an_old_block_and_keeps_the_rest(self) -> None:
+        self.prefix.mkdir()
+        claude_md = self.prefix / "CLAUDE.md"
+        claude_md.write_text("# mine\n", encoding="utf-8")
+        self.assertEqual(self.install("--no-settings").returncode, 0)
+        old_block = "<!-- relevo:begin -->\n@orchestrator/policy.md\n- siempre vía `arquitecto`\n<!-- relevo:end -->"
+        text = claude_md.read_text(encoding="utf-8")
+        start, end = text.index("<!-- relevo:begin -->"), text.index("<!-- relevo:end -->") + len("<!-- relevo:end -->")
+        claude_md.write_text(text[:start] + old_block + text[end:] + "my tail\n", encoding="utf-8")
+
+        result = self.install("--no-settings")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = claude_md.read_text(encoding="utf-8")
+        self.assertNotIn("siempre vía `arquitecto`", text)
+        self.assertIn("según la tabla B de §2", text)
+        self.assertTrue(text.startswith("# mine\n"))
+        self.assertTrue(text.endswith("my tail\n"))
+        self.assertEqual(text.count("<!-- relevo:begin -->"), 1)
+        self.assertTrue(self.backups())
+        again = self.install("--no-settings")
+        self.assertIn("nothing to do", again.stdout)
+        self.assertEqual(self.uninstall().returncode, 0)
+        self.assertEqual(claude_md.read_text(encoding="utf-8"), "# mine\nmy tail\n")
+
+    def test_begin_mark_without_end_mark_is_left_alone(self) -> None:
+        broken = "# mine\n<!-- relevo:begin -->\n@orchestrator/policy.md\n"
+        new_text, owned = relevo_install.plan_claude_md(broken, "x")
+        self.assertIsNone(new_text)
+        self.assertTrue(owned)
+
     def test_source_that_is_not_a_checkout_fails_cleanly(self) -> None:
         fake = self.tmp / "fake" / "scripts"
         fake.mkdir(parents=True)
