@@ -22,6 +22,7 @@ Decisión explícita del usuario: nueva sección §10 de `~/.claude/orchestrator
   - los textos para terceros;
   - lo que el usuario pida «legible» o «para mí». El brief lo transmite con «formato humano».
 - **Excepción por proyecto:** `formato de salida: humano` en `.claude/orchestrator.md`. Es la única relajación que admite §8. relevo la usa: su documentación es el producto (`.claude/orchestrator.md` del repo, importado desde `CLAUDE.md`).
+- **Auditorías:** siempre en formato máquina, también en proyectos con `formato de salida: humano`. Solo cambian de formato si el usuario lo pide en la petición. Decisión explícita del usuario (2026-12-18): la excepción por proyecto cubre la documentación que es el producto, no las auditorías.
 - **Workers:** una línea en `Explore`, `arquitecto`, `implementador`, `rapido` y `verificador`. `Explore` no carga CLAUDE.md, así que necesita la regla en su prompt. `clasificador` ya responde en JSON.
 
 ## Alternativas

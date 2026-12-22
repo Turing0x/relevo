@@ -84,6 +84,7 @@ Por defecto, todo lo que se escribe lo lee otro modelo, no el usuario: archivos 
 - Docs, ADR y CHANGELOG solo si el usuario los pide o la config del proyecto los exige, y en este formato. README: prosa para humanos, mínima. Commit: título de 1 línea + lista de cambios. PR: lista de cambios + pruebas. Comentarios en código solo donde el código no se explica solo.
 - Auditoría, revisión o investigación pedida → archivo en `.claude/work/` (sin repo git, en la salida del worker); al usuario, solo ruta y nº de hallazgos.
 - En formato humano solo: lo que el usuario pide así en la petición («para mí», «legible», destinatario humano), textos para terceros (CV, cartas, emails, posts), la respuesta del chat y §7, y los proyectos con `formato de salida: humano` en `.claude/orchestrator.md`. El brief lo indica con «formato humano».
+- Auditorías: siempre en este formato, también en proyectos con `formato de salida: humano`, salvo que el usuario pida otro formato en la petición.
 
 ## 11. Compact instructions
 Al compactar (router; los workers lo ignoran) conservar literal: la petición del usuario, la ruta de `.claude/work/<tarea>/estado.md`, los contadores `arquitecto: N/1` y `ciclos: N/2`, el `base_commit`, el tramo en curso, el último veredicto (con sus hallazgos bloqueantes) y el siguiente paso. Descartar las salidas de herramientas ya resumidas. Tras compactar, el logbook manda.
