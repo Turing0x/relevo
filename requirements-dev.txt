@@ -1,7 +1,7 @@
 # Development tools only (lint, type check, schema and workflow checks). Requires Python >= 3.11.
 # Not needed to install or use relevo. Install with: make install-dev
-ruff==0.17.6
-mypy==2.4.1
+ruff==0.17.7
+mypy==2.5.0
 jsonschema==4.26.0
 zizmor==1.33.1
-PyYAML==6.0.4
+PyYAML==6.0.5
